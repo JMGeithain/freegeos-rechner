@@ -1,0 +1,39 @@
+RECHNER 1.0 FöR FREEGEOS
+========================
+
+Taschenrechner nach dem Vorbild des iPhone-Rechners mit den Ansichten
+Standard, Wissenschaftlich und Umrechnen. FreeGEOS-Ausgabe des Rechners
+fÅr GeoWorks 1.2 (RECHNER.GEO).
+
+INSTALLATION
+  rechner.geo (oder rechnerec.geo, die FehlerprÅf-Version) in den Ordner
+  WORLD der FreeGEOS-Installation kopieren, FreeGEOS starten und im
+  GeoManager "Rechner" îffnen.
+
+ANSICHTEN (MenÅ Ansicht)
+  Standard          Grundrechenarten, %, Ò, links der Verlauf (Klick holt
+                    ein Ergebnis zurÅck)
+  Wissenschaftlich  Klammern, Speicher, Potenzen, Wurzeln, Logarithmen,
+                    sin/cos/tan, sinh/cosh/tanh, x!, pi, e, EE, Rand;
+                    2nd = zweite Belegung, Rad/Grad = Winkelma·
+  Umrechnen         11 Kategorien, 73 Einheiten; < > wÑhlen,
+                    Tauschen vertauscht
+  Echtfarben / 16 Farben
+
+TASTATUR
+  0-9 , . + - * / = Enter   wie die Tasten (auch Ziffernblock)
+  Esc, Entf                 AC
+  RÅcktaste                 letzte Ziffer lîschen
+  ^ ! % ( ) e n p           Potenz, FakultÑt, Prozent, Klammern, EE, Ò, pi
+  s c t l g w q r z         sin cos tan ln log Wurzel x˝ 1/x Zufall
+  F1                        Hilfe zur Ansicht
+  Strg+C                    Anzeige in die Zwischenablage
+
+HILFE
+  Die Hilfedatei hei·t "Rechner Hilfe" (USERDATA\HELP), Kontexte TOC,
+  Standard, Wissenschaftlich, Umrechnen. Vorschlag: HILFE\HILFE-VORSCHLAG.TXT
+
+KENNUNG
+  Token RECH, Hersteller-ID 16506
+
+2026 (c) Johannes Mîller, Syhra - Apache-Lizenz 2.0

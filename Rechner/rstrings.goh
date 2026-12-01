@@ -1,0 +1,14 @@
+/* Erzeugt von tools/gen_data.py - nicht von Hand aendern.
+ * Je Kategorie ein Chunk: "Kategorie|Einheit|Einheit|...".
+ * In Einheitennamen steht ^ fuer Hochstellung (m^2). */
+@chunk char StrCat_len[] = "Länge|Millimeter|Zentimeter|Meter|Kilometer|Zoll (in)|Fuß (ft)|Yard|Meile|Seemeile";
+@chunk char StrCat_area[] = "Fläche|cm^2|m^2|Ar|Hektar|km^2|Quadratfuß|Acre|Quadratmeile";
+@chunk char StrCat_vol[] = "Volumen|Milliliter|Liter|m^3|Tasse (US)|Pint (US)|Gallone (US)|Gallone (UK)|Kubikfuß|Barrel (Öl)";
+@chunk char StrCat_mass[] = "Gewicht|Milligramm|Gramm|Kilogramm|Tonne|Unze|Pfund (lb)|Stone|Zentner";
+@chunk char StrCat_temp[] = "Temperatur|°C (Celsius)|°F (Fahrenheit)|Kelvin";
+@chunk char StrCat_speed[] = "Tempo|m/s|km/h|mph|Knoten|ft/s";
+@chunk char StrCat_time[] = "Zeit|Millisekunde|Sekunde|Minute|Stunde|Tag|Woche|Jahr (365 T.)";
+@chunk char StrCat_data[] = "Daten|Bit|Byte|Kilobyte|Megabyte|Gigabyte|KiB|MiB|GiB";
+@chunk char StrCat_energy[] = "Energie|Joule|Kilojoule|Kalorie|Kilokalorie|Wattstunde|Kilowattstunde";
+@chunk char StrCat_press[] = "Druck|Pascal|Hektopascal|Kilopascal|Bar|Atmosphäre|psi|mmHg";
+@chunk char StrCat_angle[] = "Winkel|Grad|Radiant|Gon";

@@ -1,0 +1,109 @@
+Vorschlag für die Hilfedatei „Rechner Hilfe“ (USERDATA\HELP)
+=============================================================
+
+Die Hilfe wird in GeoWrite geschrieben und mit dem Hilfe-Editor zur echten
+FreeGEOS-Hilfe umgewandelt. Der Rechner ruft diese Kontexte auf:
+
+  TOC               Hilfe-Menü, „?“ in der Titelleiste
+  Standard          F1 in der Ansicht Standard
+  Wissenschaftlich  F1 in der Ansicht Wissenschaftlich
+  Umrechnen         F1 in der Ansicht Umrechnen
+
+Weitere Kontexte (nur als Verweise aus dem Inhaltsverzeichnis):
+  Tastatur, Bearbeiten
+
+
+--- Kontext: TOC ----------------------------------------------------------
+
+RECHNER
+
+Der Rechner sieht aus und rechnet wie der Rechner des iPhone. Es gibt drei
+Ansichten, die im Menü Ansicht gewählt werden:
+
+  • Standard – die vier Grundrechenarten, Prozent und Vorzeichen. Links
+    steht der Verlauf der letzten Ergebnisse.
+  • Wissenschaftlich – zusätzlich Klammern, Speicher, Potenzen, Wurzeln,
+    Logarithmen, Winkel- und Hyperbelfunktionen, Fakultät, π, e und
+    Zufallszahlen.
+  • Umrechnen – Einheiten von Länge, Fläche, Volumen, Gewicht, Temperatur,
+    Tempo, Zeit, Daten, Energie, Druck und Winkel umrechnen.
+
+Siehe auch: Tastatur, Bearbeiten und Farben
+
+
+--- Kontext: Standard -----------------------------------------------------
+
+RECHNEN
+
+  • Zahlen mit den Zifferntasten eingeben, das Komma mit der Kommataste.
+  • Punkt- vor Strichrechnung wird beachtet: 2 + 3 × 4 = 14.
+  • Wird nach einem Rechenzeichen gleich ein anderes gedrückt, ersetzt es
+    das vorige. Das wartende Rechenzeichen ist weiß hinterlegt.
+  • Mehrmals = drücken wiederholt die letzte Rechnung (2 + 3 = = ergibt 8).
+  • % teilt durch 100. Nach + oder − rechnet % vom ersten Wert:
+    200 + 10 % ergibt 220.
+  • AC löscht alles. Während der Eingabe heißt die Taste C und löscht nur
+    die laufende Zahl.
+  • Ergebnisse werden mit bis zu 9 Stellen (Standard) bzw. 14 Stellen
+    (Wissenschaftlich) gezeigt, sehr große und kleine Zahlen als 1,5e20.
+  • Ungültige Rechnungen (Teilen durch 0, Wurzel aus negativen Zahlen
+    usw.) zeigen Fehler. AC oder eine Ziffer beginnt neu.
+  • Verlauf: Ein Klick auf ein Ergebnis links holt es in die Anzeige zurück.
+
+
+--- Kontext: Wissenschaftlich ---------------------------------------------
+
+WISSENSCHAFTLICH
+
+  • ( ) Klammern. mc, m+, m−, mr: Speicher löschen, addieren, abziehen,
+    abrufen. Ein M in der Anzeige zeigt einen belegten Speicher.
+  • 2nd schaltet die zweite Belegung um: y hoch x, 2 hoch x, log y, log 2
+    und die Umkehrfunktionen sin⁻¹, cos⁻¹, tan⁻¹ sowie die Area-Funktionen
+    zu sinh, cosh, tanh.
+  • x hoch y: Potenz (2 x hoch y 10 = 1024). y-te Wurzel: 27 Wurzel 3 = 3.
+  • log y: Logarithmus zur Basis y (8 log y 2 = 3).
+  • x! ist die Fakultät; für Zahlen mit Komma gilt die Gammafunktion.
+  • EE gibt einen Zehnerexponenten ein (6,02 EE 23).
+  • Rad/Grad schaltet zwischen Bogenmaß und Grad um. Steht Rad in der
+    Anzeige, wird im Bogenmaß gerechnet.
+
+
+--- Kontext: Umrechnen ----------------------------------------------------
+
+UMRECHNEN
+
+  • Mit den Pfeilen < und > die Kategorie, die Ausgangs- und die
+    Zieleinheit wählen.
+  • Die eingegebene Zahl erscheint oben, das Ergebnis orange darunter.
+  • Tauschen vertauscht die Einheiten und übernimmt das Ergebnis.
+  • Kategorien: Länge, Fläche, Volumen, Gewicht, Temperatur, Tempo, Zeit,
+    Daten, Energie, Druck, Winkel (73 Einheiten).
+
+
+--- Kontext: Tastatur -----------------------------------------------------
+
+TASTATUR
+
+  • 0 bis 9, Komma oder Punkt, + − * / sowie Enter oder = arbeiten wie die
+    Tasten. Der Ziffernblock funktioniert ebenfalls (auch ohne NumLock).
+  • Esc oder Entf: AC. Rücktaste: letzte Ziffer löschen.
+  • ^ Potenz, ! Fakultät, % Prozent, ( ) Klammern, e EE, n ±, p π,
+    s sin, c cos, t tan, l ln, g log, w Wurzel, q x hoch 2, r 1/x, z Zufall.
+  • F1: Hilfe zur gerade gewählten Ansicht.
+
+
+--- Kontext: Bearbeiten ---------------------------------------------------
+
+BEARBEITEN UND FARBEN
+
+  • Bearbeiten ▸ Kopieren (Strg+C) legt die Anzeige in die Zwischenablage.
+  • Bearbeiten ▸ Alles löschen entspricht AC.
+  • Ansicht ▸ Echtfarben (voreingestellt) zeichnet mit den iPhone-Farben.
+    Ansicht ▸ 16 Farben benutzt die GEOS-Grundfarben (Orange wird braun).
+
+
+--- Hinweis ---------------------------------------------------------------
+
+Der Rechner hat ein eigenes Rechenwerk mit 64-Bit-Mantisse und braucht
+keinen Rechen-Koprozessor. Er rechnet auf etwa 18 Stellen genau, Zahlen
+reichen bis etwa 10 hoch ±4800.

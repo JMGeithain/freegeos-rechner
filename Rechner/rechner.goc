@@ -1,0 +1,3184 @@
+/***********************************************************************
+ *
+ *  PROJEKT:   Rechner 1.0 für FreeGEOS
+ *             FreeGEOS-Ausgabe des „Rechner“ für GeoWorks 1.2
+ *             (JMGeithain/geoworks-1-rechner)
+ *  DATEI:     rechner.goc
+ *
+ *  Taschenrechner nach dem Vorbild des iPhone-Rechners: Standard,
+ *  Wissenschaftlich und Umrechnen. Gerechnet wird mit einem eigenen
+ *  Rechenwerk (64-Bit-Mantisse, wie im GeoWorks-1-Rechner) - unabhängig
+ *  vom Koprozessor, der in DOSBox/BaseBox nur mit 64-Bit-Doubles rechnet.
+ *
+ *  SPDX-License-Identifier: Apache-2.0
+ *  2026 (c) Johannes Möller, Syhra
+ *
+ ***********************************************************************/
+
+@include <stdapp.goh>
+@include <Objects/vTextC.goh>
+@include <Objects/helpCC.goh>
+#include <timer.h>
+#include <input.h>
+
+/***********************************************************************
+ *              Konstanten
+ ***********************************************************************/
+
+#define CANVAS_W    420
+#define CANVAS_H    280
+#define HELP_FILE   "Rechner Hilfe"
+
+/* Ansichten */
+#define MODE_STD    0
+#define MODE_SCI    1
+#define MODE_CONV   2
+
+/* Farbwahl */
+#define COL_16      0
+#define COL_RGB     1
+
+/* Tastencodes (wie tools/gen_data.py) */
+#define K_COMMA 10
+#define K_ADD   11
+#define K_SUB   12
+#define K_MUL   13
+#define K_DIV   14
+#define K_EQ    15
+#define K_AC    16
+#define K_NEG   17
+#define K_PCT   18
+#define K_LP    19
+#define K_RP    20
+#define K_MC    21
+#define K_MP    22
+#define K_MM    23
+#define K_MR    24
+#define K_2ND   25
+#define K_X2    26
+#define K_X3    27
+#define K_XY    28
+#define K_EX    29
+#define K_10X   30
+#define K_INV   31
+#define K_SQRT  32
+#define K_CBRT  33
+#define K_YROOT 34
+#define K_LN    35
+#define K_LOG   36
+#define K_FACT  37
+#define K_SIN   38
+#define K_COS   39
+#define K_TAN   40
+#define K_E     41
+#define K_EE    42
+#define K_RAD   43
+#define K_SINH  44
+#define K_COSH  45
+#define K_TANH  46
+#define K_PI    47
+#define K_RAND  48
+#define K_BS    49
+#define K_CATP  50
+#define K_CATN  51
+#define K_FROMP 52
+#define K_FROMN 53
+#define K_TOP   54
+#define K_TON   55
+#define K_SWAP  56
+#define K_COUNT 57
+#define K_NONE  0xff
+
+/* Tastenarten */
+#define ST_NUM   0
+#define ST_FN    1
+#define ST_OP    2
+#define ST_SCI   3
+#define ST_SMALL 4
+
+/* logische Farben */
+#define CL_BG    0
+#define CL_NUM   1
+#define CL_FN    2
+#define CL_OP    3
+#define CL_SCI   4
+#define CL_WHITE 5
+#define CL_BLACK 6
+#define CL_NUMP  7
+#define CL_FNP   8
+#define CL_OPP   9
+#define CL_DIM   10
+#define CL_FRAME 11
+
+/* Rechenarten auf dem Operatorstapel */
+#define OP_ADD   1
+#define OP_SUB   2
+#define OP_MUL   3
+#define OP_DIV   4
+#define OP_POW   5      /* x^y */
+#define OP_RPOW  6      /* y^x */
+#define OP_ROOT  7      /* y-te Wurzel */
+#define OP_LOGY  8      /* log zur Basis y */
+#define OP_PAREN 0x80
+
+#define HIST_MAX 7
+#define NS_MAX   16
+#define OPS_MAX  32
+#define IB_MAX   30
+
+/* Textlage: Oberkante = Mitte - Größe*TXT_YC/100 */
+#define TXT_YC   58
+
+typedef struct {
+    sword x, y;
+    byte  w, h, code, style;
+} KeyDef;
+
+/* Gleitkommazahl im Format von FloatNum (80 Bit, 64-Bit-Mantisse) */
+typedef struct {
+    word m[4];          /* m[3] = höchstes Wort, Bit 15 = ganzzahliges Bit */
+    word ex;            /* Bit 15 Vorzeichen, Rest Exponent (Bias 16383) */
+} FN;
+
+#define FN_BIAS     16383
+#define FN_SIGN     0x8000
+#define FN_EXPMASK  0x7fff
+
+@include "rdata.goh"
+
+/***********************************************************************
+ *              Klassen
+ ***********************************************************************/
+
+@class RProcessClass, GenProcessClass;
+@endc;
+
+@class RContentClass, VisContentClass;
+@endc;
+
+@class RCalcClass, VisClass;
+    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_RCALC_SET_MODE;
+    @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_RCALC_SET_COLORS;
+    @message void MSG_RCALC_COPY();
+    @message void MSG_RCALC_CLEAR();
+    @message void MSG_RCALC_HELP();
+    @message void MSG_RCALC_KEY(word character, word flags, word state);
+@endc;
+
+@classdecl RProcessClass, neverSaved;
+@classdecl RContentClass;
+@classdecl RCalcClass;
+
+/***********************************************************************
+ *              Programmsymbol, Texte
+ ***********************************************************************/
+
+@start AppResource;
+
+@object GenApplicationClass RApp = {
+    GI_visMoniker = list { @RTextMoniker, @RLargeIconMoniker,
+                           @RSmallIconMoniker, @RTinyIconMoniker,
+                           @RMiniIconMoniker };
+    GI_comp = @RPrimary;
+    gcnList(MANUFACTURER_ID_GEOWORKS, GAGCNLT_WINDOWS) = @RPrimary;
+    ATTR_GEN_HELP_FILE = HELP_FILE;
+}
+
+@visMoniker RTextMoniker = "Rechner";
+
+@end AppResource;
+
+@start ICONRESOURCE, data;
+@include "ricon.goh"
+@end ICONRESOURCE;
+
+@start StringsUI, data;
+
+/* Alle sichtbaren Texte - im ResEdit übersetzbar. */
+@chunk char StrFehler[]     = "Fehler";
+@chunk char StrVerlauf[]    = "Verlauf";
+@chunk char StrKeinVerlauf[] = "Ergebnisse erscheinen hier.";
+@chunk char StrUmrechnen[]  = "Umrechnen";
+@chunk char StrVon[]        = "Von";
+@chunk char StrNach[]       = "Nach";
+@chunk char StrTauschen[]   = "Tauschen";
+@chunk char StrRad[]        = "Rad";
+@chunk char StrGrad[]       = "Grad";
+@chunk char StrRand[]       = "Rand";
+@chunk char StrClipName[]   = "Rechner";
+@include "rstrings.goh"
+
+@end StringsUI;
+
+/***********************************************************************
+ *              Oberfläche
+ ***********************************************************************/
+
+@start Interface;
+
+@object GenPrimaryClass RPrimary = {
+    GI_comp = @REditMenu, @RViewMenu, @RHelpMenu, @RView, @RAboutDialog;
+    HINT_SIZE_WINDOW_AS_DESIRED;
+    HINT_DISPLAY_NOT_RESIZABLE;
+    ATTR_GEN_DISPLAY_NOT_MAXIMIZABLE;
+    HINT_CENTER_WINDOW;
+    ATTR_GEN_HELP_CONTEXT = "TOC";
+}
+
+/* ---------- Bearbeiten ---------- */
+
+@object GenInteractionClass REditMenu = {
+    GI_visMoniker = 'B', "Bearbeiten";
+    GI_comp = @RCopyTrigger, @RClearTrigger;
+    GII_visibility = GIV_POPUP;
+}
+
+@object GenTriggerClass RCopyTrigger = {
+    GI_visMoniker = 'K', "Kopieren";
+    GI_kbdAccelerator = control 'c';
+    GTI_destination = @RCalc;
+    GTI_actionMsg = MSG_RCALC_COPY;
+}
+
+@object GenTriggerClass RClearTrigger = {
+    GI_visMoniker = 'A', "Alles löschen";
+    GTI_destination = @RCalc;
+    GTI_actionMsg = MSG_RCALC_CLEAR;
+}
+
+/* ---------- Ansicht ---------- */
+
+@object GenInteractionClass RViewMenu = {
+    GI_visMoniker = 'A', "Ansicht";
+    GI_comp = @RModeList, @RColorGroup;
+    GII_visibility = GIV_POPUP;
+}
+
+@object GenItemGroupClass RModeList = {
+    GI_comp = @RModeStd, @RModeSci, @RModeConv;
+    GIGI_selection = MODE_STD;
+    GIGI_destination = @RCalc;
+    GIGI_applyMsg = MSG_RCALC_SET_MODE;
+}
+@object GenItemClass RModeStd = {
+    GI_visMoniker = 'S', "Standard";
+    GII_identifier = MODE_STD;
+}
+@object GenItemClass RModeSci = {
+    GI_visMoniker = 'W', "Wissenschaftlich";
+    GII_identifier = MODE_SCI;
+}
+@object GenItemClass RModeConv = {
+    GI_visMoniker = 'U', "Umrechnen";
+    GII_identifier = MODE_CONV;
+}
+
+@object GenInteractionClass RColorGroup = {
+    GI_comp = @RColorList;
+    GII_visibility = GIV_SUB_GROUP;
+}
+@object GenItemGroupClass RColorList = {
+    GI_comp = @RCol16, @RColRGB;
+    GIGI_selection = COL_RGB;
+    GIGI_destination = @RCalc;
+    GIGI_applyMsg = MSG_RCALC_SET_COLORS;
+}
+@object GenItemClass RCol16 = {
+    GI_visMoniker = 'F', "16 Farben";
+    GII_identifier = COL_16;
+}
+@object GenItemClass RColRGB = {
+    GI_visMoniker = 'E', "Echtfarben (RGB)";
+    GII_identifier = COL_RGB;
+}
+
+/* ---------- Hilfe ---------- */
+
+@object GenInteractionClass RHelpMenu = {
+    GI_visMoniker = 'H', "Hilfe";
+    GI_comp = @RHelpTrigger, @RInfoTrigger;
+    GII_visibility = GIV_POPUP;
+}
+
+@object GenTriggerClass RHelpTrigger = {
+    GI_visMoniker = 'H', "Hilfe zum Rechner";
+    GTI_destination = @RCalc;
+    GTI_actionMsg = MSG_RCALC_HELP;
+}
+
+@object GenTriggerClass RInfoTrigger = {
+    GI_visMoniker = 'I', "Info über Rechner";
+    GTI_destination = @RAboutDialog;
+    GTI_actionMsg = MSG_GEN_INTERACTION_INITIATE;
+    HINT_TRIGGER_BRINGS_UP_WINDOW;
+}
+
+@object GenInteractionClass RAboutDialog = {
+    GI_visMoniker = "Info über Rechner";
+    GI_comp = @RAboutIcon, @RAboutLine1, @RAboutLine2, @RAboutLine3,
+              @RAboutLine4, @RAboutLine5, @RAboutLine6, @RAboutOK;
+    GII_visibility = GIV_DIALOG;
+    GII_attrs = @default | GIA_MODAL | GIA_NOT_USER_INITIATABLE;
+    HINT_CENTER_CHILDREN_HORIZONTALLY;
+}
+@object GenGlyphClass RAboutIcon = {
+    GI_visMoniker = list { @RLargeIconMoniker };
+}
+@object GenGlyphClass RAboutLine1 = { GI_visMoniker = "Rechner 1.0 für FreeGEOS"; }
+@object GenGlyphClass RAboutLine2 = { GI_visMoniker = "Standard, Wissenschaftlich und Umrechnen"; }
+@object GenGlyphClass RAboutLine3 = { GI_visMoniker = "Eigenes Rechenwerk mit 64-Bit-Mantisse"; }
+@object GenGlyphClass RAboutLine4 = { GI_visMoniker = "nach dem Rechner für GeoWorks 1.2"; }
+@object GenGlyphClass RAboutLine5 = { GI_visMoniker = "2026 © Johannes Möller, Syhra"; }
+@object GenGlyphClass RAboutLine6 = { GI_visMoniker = "Apache-Lizenz 2.0"; }
+@object GenTriggerClass RAboutOK = {
+    GI_visMoniker = "OK";
+    GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
+    HINT_SEEK_REPLY_BAR;
+    HINT_DEFAULT_DEFAULT_ACTION;
+}
+
+/* ---------- Rechnerfeld: feste Größe 420 x 280 ---------- */
+
+@object GenViewClass RView = {
+    GVI_content = @RContent;
+    GVI_attrs = @default | GVA_FOCUSABLE;
+    GVI_horizAttrs = @default | GVDA_NO_LARGER_THAN_CONTENT
+                              | GVDA_NO_SMALLER_THAN_CONTENT;
+    GVI_vertAttrs  = @default | GVDA_NO_LARGER_THAN_CONTENT
+                              | GVDA_NO_SMALLER_THAN_CONTENT;
+    GVI_color = { C_BLACK, 0, 0, 0 };
+    HINT_FIXED_SIZE = { SST_PIXELS | CANVAS_W, SST_PIXELS | CANVAS_H, 0 };
+    HINT_DEFAULT_FOCUS;
+    HINT_DEFAULT_TARGET;
+}
+
+@end Interface;
+
+@start Content;
+
+@object RContentClass RContent = {
+    VCI_comp = @RCalc;
+}
+
+@object RCalcClass RCalc = {
+}
+
+@end Content;
+
+/***********************************************************************
+ *              Zustand
+ ***********************************************************************/
+
+static byte    sMode = MODE_STD;
+static byte    sEnt;            /* 1 = Zahl wird eingegeben */
+static byte    sAop;            /* 1 = zuletzt Rechenzeichen gedrückt */
+static byte    sEst;            /* 1 = Fehler wird angezeigt */
+static byte    s2nd;
+static byte    sRgb = 1;        /* Echtfarben */
+static byte    sDeg = 1;        /* 1 = Grad, 0 = Bogenmaß */
+static byte    sPend;           /* Tastencode des wartenden Rechenzeichens */
+static byte    sLop;            /* letzte Rechenart für wiederholtes = */
+static byte    sCat;
+static byte    sUf = 2;         /* Meter */
+static byte    sUt = 5;         /* Fuß */
+static byte    sHn;             /* Einträge im Verlauf */
+static byte    sPress = K_NONE; /* gerade gedrückte Taste */
+static Boolean calcErr;
+static Boolean needFull;
+
+static char    ib[IB_MAX + 2];  /* Eingabetext */
+static byte    ibl;
+static FN      X, MEM, LASTB, CONVR;
+static FN      ns[NS_MAX];
+static word    nsp;
+static byte    ops[OPS_MAX];
+static word    osp;
+static FN      hist[HIST_MAX];
+
+static FN      konst[NUM_CONSTS];
+static FN      fOne, fTwo, fHalf, fTen, f90, f100, f3, fPio2hi;
+static FN      p10[13];         /* 10^(2^k) */
+
+static optr    catChunk[NUM_CATS];
+static char    dstr[64];        /* Anzeigetext */
+static word    dlen;
+
+static GStateHandle curGs;
+static sword   orgX, orgY;      /* Lage des Rechnerfelds im Inhalt */
+
+#define STR(o)  ((char *) LMemDeref(o))
+
+@include "rcats.goh"
+
+/* Rechenwerk und Zeichnen in einer verschiebbaren Code-Ressource */
+#pragma code_seg("CalcCode")
+
+/***********************************************************************
+ *              Gleitkomma: eigenes Rechenwerk (wie fmath.inc des
+ *              GeoWorks-1-Rechners), unabhängig vom Koprozessor.
+ *              Zahlformat wie FloatNum: 64-Bit-Mantisse, 15-Bit-Exponent.
+ ***********************************************************************/
+
+static Boolean
+FIsZero(const FN *a)
+{
+    return (a->ex & FN_EXPMASK) == 0 ||
+           (a->m[0] | a->m[1] | a->m[2] | a->m[3]) == 0;
+}
+
+static Boolean
+FIsNeg(const FN *a)
+{
+    return (a->ex & FN_SIGN) && !FIsZero(a);
+}
+
+static void
+FZero(FN *r)
+{
+    r->m[0] = r->m[1] = r->m[2] = r->m[3] = 0;
+    r->ex = 0;
+}
+
+static void
+FCopy(FN *r, const FN *a)
+{
+    *r = *a;
+}
+
+static void
+FErr(FN *r)
+{
+    calcErr = TRUE;
+    FZero(r);
+}
+
+/* Arbeitszahl: w[4] oberstes Wort (Bit 15 = 2^e), w[0] Schutzwort */
+typedef struct {
+    word  w[5];
+    sword e;
+    byte  s;
+} WN;
+
+static Boolean
+WIsZero(const WN *a)
+{
+    return (a->w[0] | a->w[1] | a->w[2] | a->w[3] | a->w[4]) == 0;
+}
+
+static void
+Unpack(WN *a, const FN *x)
+{
+    word i;
+    a->w[0] = 0;
+    for (i = 0; i < 4; i++) a->w[i + 1] = x->m[i];
+    a->s = (x->ex & FN_SIGN) ? 1 : 0;
+    if (FIsZero(x)) {
+        for (i = 0; i < 5; i++) a->w[i] = 0;
+        a->e = 0;
+        a->s = 0;
+    } else {
+        a->e = (sword) (x->ex & FN_EXPMASK) - FN_BIAS;
+    }
+}
+
+/* um n Bits nach rechts */
+static void
+WShr(WN *a, word n)
+{
+    word i;
+    if (n >= 80) {
+        for (i = 0; i < 5; i++) a->w[i] = 0;
+        return;
+    }
+    while (n >= 16) {
+        for (i = 0; i < 4; i++) a->w[i] = a->w[i + 1];
+        a->w[4] = 0;
+        n -= 16;
+    }
+    if (n) {
+        for (i = 0; i < 4; i++) {
+            a->w[i] = (a->w[i] >> n) | (a->w[i + 1] << (16 - n));
+        }
+        a->w[4] >>= n;
+    }
+}
+
+static void
+WNorm(WN *a)
+{
+    word i;
+    if (WIsZero(a)) {
+        a->e = 0;
+        return;
+    }
+    while (a->w[4] == 0) {
+        for (i = 4; i > 0; i--) a->w[i] = a->w[i - 1];
+        a->w[0] = 0;
+        a->e -= 16;
+    }
+    while (!(a->w[4] & 0x8000)) {
+        for (i = 4; i > 0; i--) a->w[i] = (a->w[i] << 1) | (a->w[i - 1] >> 15);
+        a->w[0] <<= 1;
+        a->e--;
+    }
+}
+
+/* runden und speichern; Überlauf ist ein Fehler, Unterlauf wird 0 */
+static void
+Pack(FN *r, WN *a)
+{
+    word i;
+    WNorm(a);
+    if (WIsZero(a)) {
+        FZero(r);
+        return;
+    }
+    if (a->w[0] & 0x8000) {
+        for (i = 1; i < 5; i++) {
+            if (++a->w[i] != 0) break;
+        }
+        if (i == 5) {
+            a->w[4] = 0x8000;
+            a->e++;
+        }
+    }
+    if (a->e > 16000) {
+        FErr(r);
+        return;
+    }
+    if (a->e < -16000) {
+        FZero(r);
+        return;
+    }
+    for (i = 0; i < 4; i++) r->m[i] = a->w[i + 1];
+    r->ex = (word) (a->e + FN_BIAS) | (a->s ? FN_SIGN : 0);
+}
+
+/* Beträge vergleichen (gleicher Exponent) */
+static sword
+WCmpMag(const WN *a, const WN *b)
+{
+    sword i;
+    for (i = 4; i >= 0; i--) {
+        if (a->w[i] != b->w[i]) return a->w[i] > b->w[i] ? 1 : -1;
+    }
+    return 0;
+}
+
+static void
+FAddS(FN *r, const FN *x, const FN *y, byte negY)
+{
+    WN    a, b, t;
+    word  i;
+    dword c;
+
+    Unpack(&a, x);
+    Unpack(&b, y);
+    if (!WIsZero(&b)) b.s ^= negY;
+    if (WIsZero(&b)) { Pack(r, &a); return; }
+    if (WIsZero(&a)) { Pack(r, &b); return; }
+    if (a.e < b.e || (a.e == b.e && WCmpMag(&a, &b) < 0)) {
+        t = a; a = b; b = t;
+    }
+    WShr(&b, (word) (a.e - b.e));
+    if (a.s == b.s) {
+        c = 0;
+        for (i = 0; i < 5; i++) {
+            c += (dword) a.w[i] + b.w[i];
+            a.w[i] = (word) c;
+            c >>= 16;
+        }
+        if (c) {
+            WShr(&a, 1);
+            a.w[4] |= 0x8000;
+            a.e++;
+        }
+    } else {
+        word borrow = 0;
+        for (i = 0; i < 5; i++) {
+            dword d = (dword) a.w[i] - b.w[i] - borrow;
+            a.w[i] = (word) d;
+            borrow = (d >> 16) ? 1 : 0;
+        }
+        if (WIsZero(&a)) a.s = 0;
+    }
+    Pack(r, &a);
+}
+
+static void FAdd(FN *r, const FN *a, const FN *b) { FAddS(r, a, b, 0); }
+static void FSub(FN *r, const FN *a, const FN *b) { FAddS(r, a, b, 1); }
+
+static void
+FMul(FN *r, const FN *x, const FN *y)
+{
+    word  p[8];
+    WN    a;
+    word  i, j;
+    dword t, carry;
+
+    if (FIsZero(x) || FIsZero(y)) {
+        FZero(r);
+        return;
+    }
+    for (i = 0; i < 8; i++) p[i] = 0;
+    for (i = 0; i < 4; i++) {
+        carry = 0;
+        for (j = 0; j < 4; j++) {
+            t = (dword) x->m[i] * y->m[j];
+            t += p[i + j];
+            t += carry;
+            p[i + j] = (word) t;
+            carry = t >> 16;
+        }
+        p[i + 4] = (word) carry;
+    }
+    for (i = 0; i < 5; i++) a.w[i] = p[i + 3];
+    a.e = (sword) (x->ex & FN_EXPMASK) + (sword) (y->ex & FN_EXPMASK)
+          - 2 * FN_BIAS + 1;
+    a.s = (byte) (((x->ex ^ y->ex) & FN_SIGN) ? 1 : 0);
+    Pack(r, &a);
+}
+
+static void
+FDiv(FN *r, const FN *x, const FN *y)
+{
+    word  rem[5], d[5], q[5];
+    WN    a;
+    sword bit;
+    word  i;
+
+    if (FIsZero(y)) {
+        FErr(r);
+        return;
+    }
+    if (FIsZero(x)) {
+        FZero(r);
+        return;
+    }
+    for (i = 0; i < 4; i++) {
+        rem[i] = x->m[i];
+        d[i] = y->m[i];
+    }
+    rem[4] = d[4] = 0;
+    for (i = 0; i < 5; i++) q[i] = 0;
+    /* Quotientenbit 79 = 2^0 */
+    for (bit = 79; bit >= 0; bit--) {
+        sword k;
+        Boolean ge = TRUE;
+        for (k = 4; k >= 0; k--) {
+            if (rem[k] != d[k]) {
+                ge = rem[k] > d[k];
+                break;
+            }
+        }
+        if (ge) {
+            word borrow = 0;
+            for (i = 0; i < 5; i++) {
+                dword t = (dword) rem[i] - d[i] - borrow;
+                rem[i] = (word) t;
+                borrow = (t >> 16) ? 1 : 0;
+            }
+            q[bit >> 4] |= (word) (1 << (bit & 15));
+        }
+        for (k = 4; k > 0; k--) rem[k] = (rem[k] << 1) | (rem[k - 1] >> 15);
+        rem[0] <<= 1;
+    }
+    for (i = 0; i < 5; i++) a.w[i] = q[i];
+    a.e = (sword) (x->ex & FN_EXPMASK) - (sword) (y->ex & FN_EXPMASK);
+    a.s = (byte) (((x->ex ^ y->ex) & FN_SIGN) ? 1 : 0);
+    Pack(r, &a);
+}
+
+static void
+FNeg(FN *r, const FN *a)
+{
+    FCopy(r, a);
+    if (!FIsZero(r)) {
+        r->ex ^= FN_SIGN;
+    }
+}
+
+static void
+FAbs(FN *r, const FN *a)
+{
+    FCopy(r, a);
+    r->ex &= ~FN_SIGN;
+}
+
+/* a mit b vergleichen: -1, 0, 1 */
+static sword
+FCmp(const FN *a, const FN *b)
+{
+    Boolean na = FIsNeg(a), nb = FIsNeg(b);
+    Boolean za = FIsZero(a), zb = FIsZero(b);
+    sword   s = 0;
+    sword   i;
+
+    if (za && zb) return 0;
+    if (na != nb) return na ? -1 : 1;
+    if (za) return nb ? 1 : -1;
+    if (zb) return na ? -1 : 1;
+    if ((a->ex & FN_EXPMASK) != (b->ex & FN_EXPMASK)) {
+        s = ((a->ex & FN_EXPMASK) > (b->ex & FN_EXPMASK)) ? 1 : -1;
+    } else {
+        for (i = 3; i >= 0; i--) {
+            if (a->m[i] != b->m[i]) {
+                s = (a->m[i] > b->m[i]) ? 1 : -1;
+                break;
+            }
+        }
+    }
+    return na ? -s : s;
+}
+
+/* unverzerrter Zweierexponent (Wert = 1,xxx * 2^e) */
+static sword
+FExp2(const FN *a)
+{
+    return (sword) (a->ex & FN_EXPMASK) - FN_BIAS;
+}
+
+/* Multiplikation mit 2^n */
+static void
+FLdexp(FN *r, sword n)
+{
+    sword e;
+    if (FIsZero(r)) return;
+    e = (sword) (r->ex & FN_EXPMASK) + n;
+    if (e >= FN_EXPMASK) {
+        FErr(r);
+    } else if (e <= 0) {
+        FZero(r);
+    } else {
+        r->ex = (r->ex & FN_SIGN) | (word) e;
+    }
+}
+
+/* ---------- 64-Bit-Ganzzahlen (4 Wörter, w[0] niedrigstes) ---------- */
+
+static Boolean
+U64IsZero(const word *w)
+{
+    return (w[0] | w[1] | w[2] | w[3]) == 0;
+}
+
+/* w = w*10 + d */
+static void
+U64MulAdd(word *w, word d)
+{
+    dword c = d;
+    word  i;
+    for (i = 0; i < 4; i++) {
+        c += (dword) w[i] * 10;
+        w[i] = (word) c;
+        c >>= 16;
+    }
+}
+
+/* w /= 10, Rest zurück */
+static word
+U64Div10(word *w)
+{
+    dword r = 0;
+    sword i;
+    for (i = 3; i >= 0; i--) {
+        r = (r << 16) | w[i];
+        w[i] = (word) (r / 10);
+        r %= 10;
+    }
+    return (word) r;
+}
+
+static sword
+U64Cmp(const word *a, const word *b)
+{
+    sword i;
+    for (i = 3; i >= 0; i--) {
+        if (a[i] != b[i]) return a[i] > b[i] ? 1 : -1;
+    }
+    return 0;
+}
+
+static void
+U64Pow10(word *w, word n)
+{
+    w[0] = 1; w[1] = w[2] = w[3] = 0;
+    while (n--) U64MulAdd(w, 0);
+}
+
+/* Ganzzahl -> FN (exakt) */
+static void
+FFromU64(FN *r, const word *w)
+{
+    word  m[4];
+    sword e = FN_BIAS + 63;
+    word  i;
+
+    for (i = 0; i < 4; i++) m[i] = w[i];
+    if (U64IsZero(m)) {
+        FZero(r);
+        return;
+    }
+    while (m[3] == 0) {
+        m[3] = m[2]; m[2] = m[1]; m[1] = m[0]; m[0] = 0;
+        e -= 16;
+    }
+    while (!(m[3] & 0x8000)) {
+        m[3] = (m[3] << 1) | (m[2] >> 15);
+        m[2] = (m[2] << 1) | (m[1] >> 15);
+        m[1] = (m[1] << 1) | (m[0] >> 15);
+        m[0] <<= 1;
+        e--;
+    }
+    for (i = 0; i < 4; i++) r->m[i] = m[i];
+    r->ex = (word) e;
+}
+
+static void
+FFromWord(FN *r, word v)
+{
+    word w[4];
+    w[0] = v; w[1] = w[2] = w[3] = 0;
+    FFromU64(r, w);
+}
+
+static void
+FFromLong(FN *r, sdword v)
+{
+    word    w[4];
+    Boolean neg = v < 0;
+    dword   u = neg ? (dword) (-v) : (dword) v;
+    w[0] = (word) u; w[1] = (word) (u >> 16); w[2] = w[3] = 0;
+    FFromU64(r, w);
+    if (neg) FNeg(r, r);
+}
+
+/* |a| auf eine Ganzzahl runden (halbe weg von 0) -> w; FALSE bei Überlauf */
+static Boolean
+FToU64Round(const FN *a, word *w)
+{
+    sword e = FExp2(a);
+    sword sh;
+    word  i, rb = 0;
+
+    w[0] = w[1] = w[2] = w[3] = 0;
+    if (FIsZero(a)) return TRUE;
+    if (e > 63) return FALSE;
+    if (e < -1) return TRUE;
+    for (i = 0; i < 4; i++) w[i] = a->m[i];
+    sh = 63 - e;                    /* 0..64 nach rechts */
+    while (sh > 0) {
+        rb = w[0] & 1;
+        w[0] = (w[0] >> 1) | (w[1] << 15);
+        w[1] = (w[1] >> 1) | (w[2] << 15);
+        w[2] = (w[2] >> 1) | (w[3] << 15);
+        w[3] >>= 1;
+        sh--;
+    }
+    if (rb) {
+        for (i = 0; i < 4; i++) {
+            if (++w[i] != 0) break;
+        }
+    }
+    return TRUE;
+}
+
+/* auf ganze Zahl runden (halbe weg von 0); FALSE bei |x| >= 2^63 */
+static Boolean
+FRound(FN *r, const FN *a)
+{
+    word w[4];
+    Boolean neg = FIsNeg(a);
+    if (FExp2(a) >= 63 && !FIsZero(a)) {
+        FCopy(r, a);
+        return FALSE;
+    }
+    FToU64Round(a, w);
+    FFromU64(r, w);
+    if (neg) FNeg(r, r);
+    return TRUE;
+}
+
+/* ganzzahlig? */
+static Boolean
+FIsInt(const FN *a)
+{
+    FN t;
+    if (FIsZero(a)) return TRUE;
+    if (FExp2(a) >= 63) return TRUE;
+    if (FExp2(a) < 0) return FALSE;
+    FRound(&t, a);
+    return FCmp(&t, a) == 0;
+}
+
+/* abgeschnitten nach long; FALSE bei |x| >= 2^31 */
+static Boolean
+FToLong(const FN *a, sdword *v)
+{
+    sword e = FExp2(a);
+    word  w[4], i;
+    sword sh;
+
+    *v = 0;
+    if (FIsZero(a) || e < 0) return TRUE;
+    if (e >= 31) return FALSE;
+    for (i = 0; i < 4; i++) w[i] = a->m[i];
+    /* oberes Wort genügt nicht immer: ganze 64 Bit verschieben */
+    for (sh = 63 - e; sh >= 16; sh -= 16) {
+        w[0] = w[1]; w[1] = w[2]; w[2] = w[3]; w[3] = 0;
+    }
+    while (sh-- > 0) {
+        w[0] = (w[0] >> 1) | (w[1] << 15);
+        w[1] = (w[1] >> 1) | (w[2] << 15);
+        w[2] >>= 1;
+    }
+    *v = ((sdword) w[1] << 16) | w[0];
+    if (FIsNeg(a)) *v = -*v;
+    return TRUE;
+}
+
+/* Multiplikation mit 10^n */
+static void
+FScale10(FN *r, sword n)
+{
+    FN      p;
+    word    k, u;
+    Boolean first = TRUE;
+
+    if (n == 0 || FIsZero(r)) return;
+    u = (n < 0) ? (word) (-n) : (word) n;
+    for (k = 0; k < 13 && u; k++, u >>= 1) {
+        if (u & 1) {
+            if (first) {
+                FCopy(&p, &p10[k]);
+                first = FALSE;
+            } else {
+                FMul(&p, &p, &p10[k]);
+            }
+        }
+    }
+    if (u) {
+        FErr(r);
+        return;
+    }
+    if (n > 0) {
+        FMul(r, r, &p);
+    } else {
+        FDiv(r, r, &p);
+    }
+}
+
+/* Text -> Zahl. Erlaubt: -, Ziffern, ',' oder '.', 'e' mit Vorzeichen. */
+static void
+FParse(FN *r, const char *s, word len)
+{
+    word    w[4] = { 0, 0, 0, 0 };
+    word    nd = 0, i = 0;
+    sword   sc = 0, ex = 0;
+    Boolean neg = FALSE, eneg = FALSE, frac = FALSE;
+
+    if (i < len && s[i] == '-') { neg = TRUE; i++; }
+    for (; i < len; i++) {
+        char c = s[i];
+        if (c >= '0' && c <= '9') {
+            if (nd < 19) {
+                if (nd || c != '0') {
+                    U64MulAdd(w, c - '0');
+                    nd++;
+                }
+                if (frac) sc--;
+            } else if (!frac) {
+                sc++;
+            }
+        } else if (c == ',' || c == '.') {
+            frac = TRUE;
+        } else if (c == 'e' || c == 'E') {
+            i++;
+            if (i < len && s[i] == '-') { eneg = TRUE; i++; }
+            else if (i < len && s[i] == '+') { i++; }
+            for (; i < len; i++) {
+                if (s[i] >= '0' && s[i] <= '9' && ex < 10000) {
+                    ex = ex * 10 + (s[i] - '0');
+                }
+            }
+            break;
+        }
+    }
+    FFromU64(r, w);
+    if (eneg) ex = -ex;
+    FScale10(r, sc + ex);
+    if (neg) FNeg(r, r);
+}
+
+static void
+FConst(FN *r, word i)
+{
+    FCopy(r, &konst[i]);
+}
+
+#pragma code_seg("FuncCode")
+
+/* ---------- Funktionen ---------- */
+
+/* Reihe s + s^3/3 + s^5/5 + ... (|s| klein) */
+static void
+SerAtanh(FN *r, const FN *x)
+{
+    FN x2, pw, term, sum, d;
+    word k;
+    FMul(&x2, x, x);
+    FCopy(&pw, x);
+    FCopy(&sum, x);
+    for (k = 3; k < 121; k += 2) {
+        FMul(&pw, &pw, &x2);
+        FFromWord(&d, k);
+        FDiv(&term, &pw, &d);
+        if (FIsZero(&term) || FExp2(&sum) - FExp2(&term) > 68) break;
+        FAdd(&sum, &sum, &term);
+    }
+    FCopy(r, &sum);
+}
+
+/* Wurzel: Newton-Verfahren (wie fmath.inc) */
+static void
+FSqrt(FN *r, const FN *a)
+{
+    FN    y, t;
+    sword e;
+    word  k;
+
+    if (FIsNeg(a)) { FErr(r); return; }
+    if (FIsZero(a)) { FZero(r); return; }
+    FCopy(&y, a);
+    e = FExp2(a);
+    e = (e >= 0) ? (e + 1) / 2 : -((1 - e) / 2);
+    y.ex = (word) (e + FN_BIAS);
+    for (k = 0; k < 7; k++) {
+        FDiv(&t, a, &y);
+        FAdd(&t, &t, &y);
+        FLdexp(&t, -1);
+        FCopy(&y, &t);
+    }
+    FCopy(r, &y);
+}
+
+static FN fLn2hi, f11000;
+
+/* e^x: x = k ln2 + r, Reihe für e^r */
+static void
+FExpF(FN *r, const FN *a)
+{
+    FN     x, n, t, sum, term, d;
+    sdword k;
+    word   i;
+
+    if (FIsZero(a)) { FCopy(r, &fOne); return; }
+    FAbs(&t, a);
+    if (FCmp(&t, &f11000) > 0) {
+        if (FIsNeg(a)) FZero(r); else FErr(r);
+        return;
+    }
+    FMul(&n, a, &konst[C_INVLN2]);
+    FRound(&n, &n);
+    FToLong(&n, &k);
+    FMul(&t, &n, &fLn2hi);
+    FSub(&x, a, &t);
+    FMul(&t, &n, &konst[C_LN2LO]);
+    FSub(&x, &x, &t);
+    FCopy(&sum, &fOne);
+    FCopy(&term, &fOne);
+    for (i = 1; i < 40; i++) {
+        FMul(&term, &term, &x);
+        FFromWord(&d, i);
+        FDiv(&term, &term, &d);
+        FAdd(&sum, &sum, &term);
+        if (FIsZero(&term) || FExp2(&sum) - FExp2(&term) > 68) break;
+    }
+    FLdexp(&sum, (sword) k);
+    FCopy(r, &sum);
+}
+
+/* ln x = 2 atanh((f-1)/(f+1)) + k ln2, f in [0,71; 1,41] */
+static void
+FLn(FN *r, const FN *a)
+{
+    FN    f, t, u, kk;
+    sword k;
+
+    if (FIsNeg(a) || FIsZero(a)) { FErr(r); return; }
+    if (FCmp(a, &fOne) == 0) { FZero(r); return; }
+    FCopy(&f, a);
+    k = FExp2(a);
+    f.ex = FN_BIAS;                     /* f in [1, 2) */
+    if (FCmp(&f, &konst[C_SQRT2]) > 0) {
+        f.ex = FN_BIAS - 1;             /* f in [0,71; 1) */
+        k++;
+    }
+    FSub(&t, &f, &fOne);
+    FAdd(&u, &f, &fOne);
+    FDiv(&t, &t, &u);
+    SerAtanh(&t, &t);
+    FLdexp(&t, 1);
+    FFromLong(&kk, k);
+    FMul(&u, &kk, &konst[C_LN2LO]);
+    FAdd(&t, &t, &u);
+    FMul(&u, &kk, &fLn2hi);
+    FAdd(r, &t, &u);
+}
+
+static void FLog10(FN *r, const FN *a)
+{ FLn(r, a); FMul(r, r, &konst[C_INVLN10]); }
+static void FLog2(FN *r, const FN *a)
+{ FLn(r, a); FMul(r, r, &konst[C_INVLN2]); }
+
+/* log_b(a) */
+static void
+FLogY(FN *r, const FN *a, const FN *b)
+{
+    FN la, lb;
+    FLn(&la, a);
+    FLn(&lb, b);
+    if (calcErr) { FZero(r); return; }
+    FDiv(r, &la, &lb);
+}
+
+/* sin (cosine = FALSE) bzw. cos; Gradmaß nach sDeg */
+static void
+FSinCos(FN *r, const FN *a, Boolean cosine, Boolean deg)
+{
+    FN     x, n, t;
+    sdword k;
+
+    FCopy(&x, a);
+    if (deg) {
+        FDiv(&n, &x, &f90);
+        FRound(&n, &n);
+        FMul(&t, &n, &f90);
+        FSub(&x, &x, &t);
+        FMul(&x, &x, &konst[C_PI180]);
+    } else {
+        FMul(&n, &x, &konst[C_TWOOPI]);
+        FRound(&n, &n);
+        FMul(&t, &n, &fPio2hi);
+        FSub(&x, &x, &t);
+        FMul(&t, &n, &konst[C_PIO2LO]);
+        FSub(&x, &x, &t);
+    }
+    if (!FToLong(&n, &k)) {
+        FErr(r);
+        return;
+    }
+    /* Rest nur noch Rundungsfehler: genau 0 (sin pi = 0) */
+    if (k != 0 && !FIsZero(&x) && FExp2(a) - FExp2(&x) >= 58) {
+        FZero(&x);
+    }
+    k += cosine ? 1 : 0;
+    {
+        /* Reihe: sin r = r - r^3/3! + ..., cos r = 1 - r^2/2! + ... */
+        FN    r2, sum, term, d;
+        word  c;
+        FMul(&r2, &x, &x);
+        if (k & 1) {
+            FCopy(&sum, &fOne);
+            FCopy(&term, &fOne);
+            c = 1;
+        } else {
+            FCopy(&sum, &x);
+            FCopy(&term, &x);
+            c = 2;
+        }
+        if (!FIsZero(&x)) {
+            for (; c < 60; c += 2) {
+                FMul(&term, &term, &r2);
+                FFromWord(&d, c * (c + 1));
+                FDiv(&term, &term, &d);
+                FNeg(&term, &term);
+                FAdd(&sum, &sum, &term);
+                if (FIsZero(&term) || FExp2(&sum) - FExp2(&term) > 68) break;
+            }
+        }
+        FCopy(r, &sum);
+    }
+    if (k & 2) FNeg(r, r);
+}
+
+static void FSin(FN *r, const FN *a) { FSinCos(r, a, FALSE, sDeg); }
+static void FCos(FN *r, const FN *a) { FSinCos(r, a, TRUE, sDeg); }
+
+static void
+FTan(FN *r, const FN *a)
+{
+    FN s, c;
+    FSin(&s, a);
+    FCos(&c, a);
+    if (calcErr) { FZero(r); return; }
+    if (FIsZero(&c)) { FErr(r); return; }
+    FDiv(r, &s, &c);
+}
+
+/* Bogenmaß -> Anzeige */
+static void
+RadOut(FN *r)
+{
+    if (sDeg) FMul(r, r, &konst[C_D180PI]);
+}
+
+/* atan im Bogenmaß (wie fatan_rad) */
+static void
+AtanRad(FN *r, const FN *a)
+{
+    FN    x, x2, pw, sum, term, d, t;
+    byte  inv = 0, sh = 0;
+    word  c;
+
+    if (FIsZero(a)) { FZero(r); return; }
+    FAbs(&x, a);
+    if (FCmp(&x, &fOne) > 0) {
+        inv = 1;
+        FDiv(&x, &fOne, &x);
+    }
+    if (FCmp(&x, &konst[C_TAN15]) > 0) {
+        /* atan x = pi/6 + atan((x*sqrt3 - 1) / (x + sqrt3)) */
+        sh = 1;
+        FMul(&t, &x, &konst[C_SQRT3]);
+        FSub(&t, &t, &fOne);
+        FAdd(&d, &x, &konst[C_SQRT3]);
+        FDiv(&x, &t, &d);
+    }
+    FMul(&x2, &x, &x);
+    FCopy(&pw, &x);
+    FCopy(&sum, &x);
+    for (c = 3; c < 121; c += 2) {
+        FMul(&pw, &pw, &x2);
+        FNeg(&pw, &pw);
+        FFromWord(&d, c);
+        FDiv(&term, &pw, &d);
+        FAdd(&sum, &sum, &term);
+        if (FIsZero(&term) || FExp2(&sum) - FExp2(&term) > 68) break;
+    }
+    if (sh) FAdd(&sum, &sum, &konst[C_PI6]);
+    if (inv) FSub(&sum, &konst[C_PIO2], &sum);
+    if (FIsNeg(a)) FNeg(&sum, &sum);
+    FCopy(r, &sum);
+}
+
+/* asin im Bogenmaß: atan(x / sqrt((1-x)(1+x))) */
+static void
+AsinRad(FN *r, const FN *a)
+{
+    FN t, u;
+    FAbs(&t, a);
+    if (FCmp(&t, &fOne) > 0) { FErr(r); return; }
+    if (FCmp(&t, &fOne) == 0) {
+        FCopy(r, &konst[C_PIO2]);
+        if (FIsNeg(a)) FNeg(r, r);
+        return;
+    }
+    FSub(&t, &fOne, a);
+    FAdd(&u, &fOne, a);
+    FMul(&t, &t, &u);
+    FSqrt(&t, &t);
+    FDiv(&t, a, &t);
+    AtanRad(r, &t);
+}
+
+static void
+FAtan(FN *r, const FN *a)
+{
+    AtanRad(r, a);
+    RadOut(r);
+}
+
+static void
+FAsin(FN *r, const FN *a)
+{
+    AsinRad(r, a);
+    RadOut(r);
+}
+
+static void
+FAcos(FN *r, const FN *a)
+{
+    FN t;
+    AsinRad(&t, a);
+    if (calcErr) { FZero(r); return; }
+    FSub(r, &konst[C_PIO2], &t);
+    RadOut(r);
+}
+
+/* |x| < 0,5? */
+static Boolean
+FSmall(const FN *a)
+{
+    return FIsZero(a) || FExp2(a) < -1;
+}
+
+/* Reihe fuer kleine x: sinh x = x + x^3/3! + x^5/5! + ... */
+static void
+FSinhSeries(FN *r, const FN *x)
+{
+    FN x2, term, sum, d;
+    word k;
+    FMul(&x2, x, x);
+    FCopy(&term, x);
+    FCopy(&sum, x);
+    for (k = 1; k < 40; k++) {
+        FMul(&term, &term, &x2);
+        FFromWord(&d, (2 * k) * (2 * k + 1));
+        FDiv(&term, &term, &d);
+        if (FIsZero(&term) || FExp2(&sum) - FExp2(&term) > 66) break;
+        FAdd(&sum, &sum, &term);
+    }
+    FCopy(r, &sum);
+}
+
+/* Reihe fuer kleine t: atanh t = t + t^3/3 + t^5/5 + ... */
+static void
+FAtanhSeries(FN *r, const FN *t)
+{
+    FN t2, pw, term, sum, d;
+    word k;
+    FMul(&t2, t, t);
+    FCopy(&pw, t);
+    FCopy(&sum, t);
+    for (k = 1; k < 80; k++) {
+        FMul(&pw, &pw, &t2);
+        FFromWord(&d, 2 * k + 1);
+        FDiv(&term, &pw, &d);
+        if (FIsZero(&term) || FExp2(&sum) - FExp2(&term) > 66) break;
+        FAdd(&sum, &sum, &term);
+    }
+    FCopy(r, &sum);
+}
+
+static void
+FSinh(FN *r, const FN *a)
+{
+    FN e1, e2;
+    if (FSmall(a)) { FSinhSeries(r, a); return; }
+    FExpF(&e1, a);
+    if (calcErr) { FZero(r); return; }
+    FDiv(&e2, &fOne, &e1);
+    FSub(r, &e1, &e2);
+    FMul(r, r, &fHalf);
+}
+
+static void
+FCosh(FN *r, const FN *a)
+{
+    FN e1, e2, t;
+    FAbs(&t, a);
+    FExpF(&e1, &t);
+    if (calcErr) { FZero(r); return; }
+    FDiv(&e2, &fOne, &e1);
+    FAdd(r, &e1, &e2);
+    FMul(r, r, &fHalf);
+}
+
+static void
+FTanh(FN *r, const FN *a)
+{
+    FN s, c, t;
+    FAbs(&t, a);
+    if (FIsZero(a)) { FZero(r); return; }
+    if (FExp2(&t) > 5) {            /* |x| > 64: +-1 */
+        FCopy(r, &fOne);
+        if (FIsNeg(a)) FNeg(r, r);
+        return;
+    }
+    FSinh(&s, a);
+    FCosh(&c, a);
+    FDiv(r, &s, &c);
+}
+
+static void
+FAsinh(FN *r, const FN *a)
+{
+    FN t, u;
+    if (FIsZero(a)) { FZero(r); return; }
+    FAbs(&t, a);
+    FMul(&u, &t, &t);
+    FAdd(&u, &u, &fOne);
+    FSqrt(&u, &u);
+    if (FSmall(a)) {
+        /* asinh x = atanh(x / sqrt(1+x^2)) */
+        FDiv(&u, a, &u);
+        FAtanhSeries(r, &u);
+        return;
+    }
+    FAdd(&u, &u, &t);
+    FLn(r, &u);
+    if (FIsNeg(a)) FNeg(r, r);
+}
+
+static void
+FAcosh(FN *r, const FN *a)
+{
+    FN u;
+    if (FCmp(a, &fOne) < 0) { FErr(r); return; }
+    FMul(&u, a, a);
+    FSub(&u, &u, &fOne);
+    FSqrt(&u, &u);
+    FAdd(&u, &u, a);
+    FLn(r, &u);
+}
+
+static void
+FAtanh(FN *r, const FN *a)
+{
+    FN t, p, q;
+    FAbs(&t, a);
+    if (FCmp(&t, &fOne) >= 0) { FErr(r); return; }
+    if (FSmall(a)) { FAtanhSeries(r, a); return; }
+    FAdd(&p, &fOne, a);
+    FSub(&q, &fOne, a);
+    FDiv(&p, &p, &q);
+    FLn(r, &p);
+    FMul(r, r, &fHalf);
+}
+
+/* ungerade ganze Zahl (bis auf Rundungsrest)? */
+static Boolean
+FIsOddNear(const FN *a)
+{
+    FN     t, d;
+    sdword v;
+    FRound(&t, a);
+    if (!FToLong(&t, &v) || !(v & 1)) return FALSE;
+    FSub(&d, a, &t);
+    if (FIsZero(&d)) return TRUE;
+    return FExp2(a) - FExp2(&d) > 48;
+}
+
+/* x^y */
+static void
+FPow(FN *r, const FN *x, const FN *y)
+{
+    FN     b, res, t;
+    sdword v;
+    dword  u;
+    byte   sign = 0;
+
+    if (FIsZero(y)) { FCopy(r, &fOne); return; }
+    if (FIsZero(x)) {
+        if (FIsNeg(y)) FErr(r); else FZero(r);
+        return;
+    }
+    if (FIsInt(y) && FToLong(y, &v) && v > -0x100000L && v < 0x100000L) {
+        /* Ganzzahlpotenz durch Quadrieren */
+        u = (v < 0) ? (dword) (-v) : (dword) v;
+        FCopy(&res, &fOne);
+        FCopy(&b, x);
+        while (u && !calcErr) {
+            if (u & 1) FMul(&res, &res, &b);
+            u >>= 1;
+            if (u) FMul(&b, &b, &b);
+        }
+        if (v < 0) FDiv(&res, &fOne, &res);
+        FCopy(r, &res);
+        return;
+    }
+    FCopy(&b, x);
+    if (FIsNeg(x)) {
+        /* negative Basis nur bei y = 1/ungerade */
+        FDiv(&t, &fOne, y);
+        if (!FIsOddNear(&t)) { FErr(r); return; }
+        sign = 1;
+        FAbs(&b, &b);
+    }
+    FLn(&t, &b);
+    FMul(&t, &t, y);
+    FExpF(r, &t);
+    if (sign) FNeg(r, r);
+}
+
+/* y-te Wurzel aus x */
+static void
+FRoot(FN *r, const FN *x, const FN *y)
+{
+    FN inv, t;
+    if (FIsZero(y)) { FErr(r); return; }
+    FDiv(&inv, &fOne, y);
+    if (FIsNeg(x)) {
+        if (!FIsOddNear(y)) { FErr(r); return; }
+        FAbs(&t, x);
+        FPow(&t, &t, &inv);
+        FNeg(r, &t);
+        return;
+    }
+    FPow(r, x, &inv);
+}
+
+/* Gamma für z >= 0,5 (Stirling nach Verschiebung auf z >= 20) */
+static void
+FGammaPos(FN *r, const FN *z)
+{
+    FN  w, prod, t, lg, inv, inv2, s, c20;
+    sword i;
+
+    FCopy(&w, z);
+    FCopy(&prod, &fOne);
+    FFromWord(&c20, 20);
+    while (FCmp(&w, &c20) < 0 && !calcErr) {
+        FMul(&prod, &prod, &w);
+        FAdd(&w, &w, &fOne);
+    }
+    /* lnG = (w-0,5) ln w - w + ln(2pi)/2 + Reihe */
+    FLn(&lg, &w);
+    FSub(&t, &w, &fHalf);
+    FMul(&lg, &lg, &t);
+    FSub(&lg, &lg, &w);
+    FAdd(&lg, &lg, &konst[C_HLN2PI]);
+    FDiv(&inv, &fOne, &w);
+    FMul(&inv2, &inv, &inv);
+    FConst(&s, C_ST9);
+    for (i = C_ST7; i >= C_ST1; i--) {
+        FMul(&s, &s, &inv2);
+        FAdd(&s, &s, &konst[i]);
+    }
+    FMul(&s, &s, &inv);
+    FAdd(&lg, &lg, &s);
+    FExpF(&lg, &lg);
+    FDiv(r, &lg, &prod);
+}
+
+static void
+FGamma(FN *r, const FN *z)
+{
+    FN t, s, p;
+    if (FCmp(z, &fHalf) >= 0) {
+        FGammaPos(r, z);
+        return;
+    }
+    /* Spiegelung: Gamma(z) = pi / (sin(pi z) * Gamma(1-z)) */
+    FSub(&t, &fOne, z);
+    FGammaPos(&t, &t);
+    FMul(&s, z, &konst[C_PI]);
+    FSinCos(&s, &s, FALSE, FALSE);
+    FMul(&s, &s, &t);
+    if (FIsZero(&s)) { FErr(r); return; }
+    FConst(&p, C_PI);
+    FDiv(r, &p, &s);
+}
+
+/* x! */
+static void
+FFact(FN *r, const FN *a)
+{
+    FN     res, t;
+    sdword n, i;
+
+    if (FIsInt(a)) {
+        if (FIsNeg(a) || !FToLong(a, &n) || n > 1754) { FErr(r); return; }
+        FCopy(&res, &fOne);
+        for (i = 2; i <= n && !calcErr; i++) {
+            FFromLong(&t, i);
+            FMul(&res, &res, &t);
+        }
+        FCopy(r, &res);
+        return;
+    }
+    FAdd(&t, a, &fOne);
+    FGamma(r, &t);
+}
+
+/* Zufallszahl 0 <= x < 1 (xorshift32) */
+static dword seed = 0x2545F491UL;
+
+static void
+FRand(FN *r)
+{
+    word w[4];
+    seed ^= seed << 13;
+    seed ^= seed >> 17;
+    seed ^= seed << 5;
+    w[0] = (word) seed;
+    w[1] = (word) (seed >> 16);
+    w[2] = w[3] = 0;
+    FFromU64(r, w);
+    FLdexp(r, -32);
+}
+
+/***********************************************************************
+ *              Zahl -> Text (1.234.567,89 / 6,02e23)
+ ***********************************************************************/
+
+static char  dg[24];
+static sword fE;
+
+/* x > 0 auf D Stellen -> dg, fE (Zehnerexponent der ersten Ziffer) */
+static void
+Digits(const FN *x, word D)
+{
+    FN     t;
+    word   w[4], lim[4], i;
+    word   tries;
+
+    fE = (sword) (((sdword) FExp2(x) * 19728L) >> 16);
+    for (tries = 0; tries < 6; tries++) {
+        FCopy(&t, x);
+        FScale10(&t, (sword) D - 1 - fE);
+        FToU64Round(&t, w);
+        U64Pow10(lim, D);
+        if (U64Cmp(w, lim) >= 0) { fE++; continue; }
+        U64Pow10(lim, D - 1);
+        if (U64Cmp(w, lim) < 0) { fE--; continue; }
+        break;
+    }
+    dg[D] = 0;
+    for (i = D; i > 0; i--) {
+        dg[i - 1] = (char) ('0' + U64Div10(w));
+    }
+}
+
+/* Anzahl Ziffern ohne Nullen am Ende (ab dg+from, höchstens n) */
+static word
+Strip(word from, word n)
+{
+    while (n > 0 && dg[from + n - 1] == '0') n--;
+    return n;
+}
+
+/* Zahl -> out, D Stellen; Länge zurück */
+static word
+FToText(const FN *a, word D, char *out)
+{
+    FN    x;
+    char *o = out;
+    word  n, i, ip;
+    sword e;
+
+    if (FIsZero(a)) {
+        out[0] = '0';
+        out[1] = 0;
+        return 1;
+    }
+    FAbs(&x, a);
+    if (FIsNeg(a)) *o++ = '-';
+    Digits(&x, D);
+    e = fE;
+    if (e < 0) {
+        /* 0,000ddd: Stellen D+E, mindestens 3 signifikante */
+        sword d2 = (sword) D + e;
+        if (d2 >= 3) {
+            Digits(&x, (word) d2);
+            if (fE < 0) {
+                *o++ = '0';
+                *o++ = ',';
+                for (i = 0; i < (word) (-fE - 1); i++) *o++ = '0';
+                n = Strip(0, (word) d2);
+                for (i = 0; i < n; i++) *o++ = dg[i];
+                *o = 0;
+                return (word) (o - out);
+            }
+            D = (word) d2;
+            e = fE;
+            goto fixed;
+        }
+        goto sci;
+    }
+    if (e >= (sword) D) goto sci;
+fixed:
+    ip = (word) e + 1;
+    for (i = 0; i < ip; i++) {
+        *o++ = dg[i];
+        if (i + 1 < ip && ((ip - i - 1) % 3) == 0) *o++ = '.';
+    }
+    n = Strip(ip, D - ip);
+    if (n) {
+        *o++ = ',';
+        for (i = 0; i < n; i++) *o++ = dg[ip + i];
+    }
+    *o = 0;
+    return (word) (o - out);
+sci:
+    Digits(&x, D);
+    *o++ = dg[0];
+    n = Strip(1, D - 1);
+    if (n) {
+        *o++ = ',';
+        for (i = 0; i < n; i++) *o++ = dg[1 + i];
+    }
+    *o++ = 'e';
+    e = fE;
+    if (e < 0) { *o++ = '-'; e = -e; }
+    {
+        char tmp[8];
+        word k = 0;
+        do { tmp[k++] = (char) ('0' + e % 10); e /= 10; } while (e);
+        while (k) *o++ = tmp[--k];
+    }
+    *o = 0;
+    return (word) (o - out);
+}
+
+/***********************************************************************
+ *              Rechenlogik (wie im GeoWorks-1-Rechner)
+ ***********************************************************************/
+
+#pragma code_seg("LogicCode")
+
+static void
+ClearStacks(void)
+{
+    nsp = 0;
+    osp = 0;
+    sAop = 0;
+    sPend = 0;
+}
+
+static void
+ClearAll(void)
+{
+    ClearStacks();
+    sEnt = 0;
+    sEst = 0;
+    sLop = 0;
+    ibl = 0;
+    FZero(&X);
+}
+
+static byte MaxDigits(void)  { return (sMode == MODE_SCI) ? 16 : 9; }
+static word DispDigits(void) { return (sMode == MODE_SCI) ? 14 : 9; }
+
+static void
+Finalize(void)
+{
+    if (sEnt) {
+        FParse(&X, ib, ibl);
+        sEnt = 0;
+    }
+}
+
+static void
+BeginEntry(void)
+{
+    if (!sEnt) {
+        sEnt = 1;
+        ibl = 0;
+    }
+    sAop = 0;
+    sPend = 0;
+}
+
+static void
+IbAdd(char c)
+{
+    if (ibl < IB_MAX) ib[ibl++] = c;
+}
+
+static sword
+IbFind(char c)
+{
+    word i;
+    for (i = 0; i < ibl; i++) {
+        if (ib[i] == c) return (sword) i;
+    }
+    return -1;
+}
+
+static void
+IbDelete(word pos)
+{
+    word i;
+    for (i = pos; i + 1 < ibl; i++) ib[i] = ib[i + 1];
+    ibl--;
+}
+
+static void
+IbInsert(word pos, char c)
+{
+    word i;
+    if (ibl >= IB_MAX) return;
+    for (i = ibl; i > pos; i--) ib[i] = ib[i - 1];
+    ib[pos] = c;
+    ibl++;
+}
+
+static void
+KDigit(byte d)
+{
+    word i, nm = 0, ne = 0;
+    Boolean inE = FALSE;
+
+    BeginEntry();
+    for (i = 0; i < ibl; i++) {
+        if (ib[i] == 'e') inE = TRUE;
+        else if (ib[i] >= '0' && ib[i] <= '9') {
+            if (inE) ne++; else nm++;
+        }
+    }
+    if (inE) {
+        if (ne < 3) IbAdd((char) ('0' + d));
+        return;
+    }
+    if (nm >= MaxDigits()) return;
+    /* führende Null ersetzen ("0" oder "-0") */
+    if (ibl && ib[ibl - 1] == '0' &&
+        (ibl == 1 || (ibl == 2 && ib[0] == '-'))) {
+        ibl--;
+    }
+    IbAdd((char) ('0' + d));
+}
+
+static void
+KComma(void)
+{
+    BeginEntry();
+    if (IbFind(',') >= 0 || IbFind('e') >= 0) return;
+    if (ibl == 0 || ib[ibl - 1] == '-') IbAdd('0');
+    IbAdd(',');
+}
+
+static void
+KEe(void)
+{
+    if (!sEnt) {
+        BeginEntry();
+        IbAdd('1');
+    }
+    sAop = 0;
+    if (IbFind('e') >= 0) return;
+    IbAdd('e');
+}
+
+static void
+KBs(void)
+{
+    if (!sEnt || ibl == 0) return;
+    ibl--;
+    if (ibl == 0 || (ibl == 1 && ib[0] == '-')) {
+        ibl = 0;
+        IbAdd('0');
+    }
+}
+
+static void
+KNeg(void)
+{
+    sword p;
+    if (!sEnt) {
+        if (sAop) {
+            BeginEntry();
+            IbAdd('-');
+            IbAdd('0');
+            return;
+        }
+        FNeg(&X, &X);
+        return;
+    }
+    p = IbFind('e');
+    if (p >= 0) {
+        word q = (word) p + 1;
+        if (q < ibl && ib[q] == '-') IbDelete(q);
+        else IbInsert(q, '-');
+        return;
+    }
+    if (ibl && ib[0] == '-') IbDelete(0);
+    else IbInsert(0, '-');
+}
+
+static void
+KAc(void)
+{
+    if (sEnt) {
+        sEnt = 0;
+        FZero(&X);
+        return;
+    }
+    ClearAll();
+}
+
+static void
+PushX(void)
+{
+    if (nsp >= NS_MAX) {
+        calcErr = TRUE;
+        return;
+    }
+    FCopy(&ns[nsp++], &X);
+}
+
+static void
+PopX(void)
+{
+    if (nsp) FCopy(&X, &ns[--nsp]);
+}
+
+static byte
+Prec(byte op)
+{
+    if (op < OP_MUL) return 1;
+    if (op < OP_POW) return 2;
+    return 3;
+}
+
+static void
+ApplyOp(byte op, FN *r, const FN *a, const FN *b)
+{
+    switch (op) {
+    case OP_ADD:  FAdd(r, a, b); break;
+    case OP_SUB:  FSub(r, a, b); break;
+    case OP_MUL:  FMul(r, a, b); break;
+    case OP_DIV:  FDiv(r, a, b); break;
+    case OP_POW:  FPow(r, a, b); break;
+    case OP_RPOW: FPow(r, b, a); break;
+    case OP_ROOT: FRoot(r, a, b); break;
+    default:      FLogY(r, a, b); break;
+    }
+}
+
+/* oberste Rechnung ausführen: a op b -> a */
+static void
+Reduce(void)
+{
+    byte op;
+    if (nsp < 2 || osp == 0) {
+        calcErr = TRUE;
+        return;
+    }
+    op = ops[--osp];
+    ApplyOp(op, &ns[nsp - 2], &ns[nsp - 2], &ns[nsp - 1]);
+    nsp--;
+}
+
+static void
+BinOp(byte op, byte key)
+{
+    if (sAop && osp && ops[osp - 1] != OP_PAREN) {
+        ops[osp - 1] = op;          /* Rechenzeichen ersetzen */
+    } else {
+        Finalize();
+        PushX();
+        if (calcErr) return;
+        while (osp && ops[osp - 1] != OP_PAREN) {
+            byte top = Prec(ops[osp - 1]), neu = Prec(op);
+            if (top < neu) break;
+            if (top == neu && neu == 3) break;      /* rechtsassoziativ */
+            Reduce();
+            if (calcErr) return;
+        }
+        if (osp >= OPS_MAX) {
+            calcErr = TRUE;
+            return;
+        }
+        ops[osp++] = op;
+        FCopy(&X, &ns[nsp - 1]);
+    }
+    sAop = 1;
+    sEnt = 0;
+    sPend = key;
+}
+
+static void
+AddHistory(void)
+{
+    word i;
+    for (i = HIST_MAX - 1; i > 0; i--) FCopy(&hist[i], &hist[i - 1]);
+    FCopy(&hist[0], &X);
+    if (sHn < HIST_MAX) sHn++;
+}
+
+static void
+KEq(void)
+{
+    Finalize();
+    if (osp == 0) {
+        /* nochmals =: letzte Rechnung wiederholen */
+        if (sLop) ApplyOp(sLop, &X, &X, &LASTB);
+    } else {
+        if (ops[osp - 1] != OP_PAREN) {
+            sLop = ops[osp - 1];
+            FCopy(&LASTB, &X);
+        }
+        PushX();
+        while (!calcErr && osp) {
+            if (ops[osp - 1] == OP_PAREN) osp--;
+            else Reduce();
+        }
+        if (!calcErr) {
+            PopX();
+            nsp = 0;
+        }
+    }
+    sAop = 0;
+    sPend = 0;
+    if (!calcErr) AddHistory();
+}
+
+static void
+KLp(void)
+{
+    if (osp >= OPS_MAX) return;
+    ops[osp++] = OP_PAREN;
+    sEnt = 0;
+    sAop = 0;
+    sPend = 0;
+    FZero(&X);
+}
+
+static void
+KRp(void)
+{
+    word i;
+    Boolean open = FALSE;
+    for (i = osp; i > 0; i--) {
+        if (ops[i - 1] == OP_PAREN) { open = TRUE; break; }
+    }
+    if (!open) return;
+    Finalize();
+    PushX();
+    while (!calcErr && ops[osp - 1] != OP_PAREN) Reduce();
+    if (calcErr) return;
+    osp--;
+    PopX();
+    sAop = 0;
+    sPend = 0;
+}
+
+static void
+KPct(void)
+{
+    FN t;
+    Finalize();
+    if (osp && ops[osp - 1] <= OP_SUB && nsp) {
+        /* a + x% = a + a*x/100 */
+        FMul(&X, &ns[nsp - 1], &X);
+    }
+    FCopy(&t, &f100);
+    FDiv(&X, &X, &t);
+    sAop = 0;
+    sPend = 0;
+}
+
+/* einstellige Funktionen: ueber eine Nummer statt ueber Funktionszeiger
+ * (Zeiger in verschiebbare Code-Ressourcen sind unter GEOS nicht erlaubt) */
+#define U_SQ    1
+#define U_CUBE  2
+#define U_INV   3
+#define U_SQRT  4
+#define U_CBRT  5
+#define U_10X   6
+#define U_2X    7
+#define U_EXP   8
+#define U_LN    9
+#define U_LOG10 10
+#define U_LOG2  11
+#define U_FACT  12
+#define U_SIN   13
+#define U_COS   14
+#define U_TAN   15
+#define U_ASIN  16
+#define U_ACOS  17
+#define U_ATAN  18
+#define U_SINH  19
+#define U_COSH  20
+#define U_TANH  21
+#define U_ASINH 22
+#define U_ACOSH 23
+#define U_ATANH 24
+
+static void
+UnApply(byte f, FN *r, const FN *a)
+{
+    FN t;
+    switch (f) {
+    case U_SQ:    FMul(r, a, a); break;
+    case U_CUBE:  FMul(&t, a, a); FMul(r, &t, a); break;
+    case U_INV:   FDiv(r, &fOne, a); break;
+    case U_SQRT:  FSqrt(r, a); break;
+    case U_CBRT:  FRoot(r, a, &f3); break;
+    case U_10X:   FPow(r, &fTen, a); break;
+    case U_2X:    FPow(r, &fTwo, a); break;
+    case U_EXP:   FExpF(r, a); break;
+    case U_LN:    FLn(r, a); break;
+    case U_LOG10: FLog10(r, a); break;
+    case U_LOG2:  FLog2(r, a); break;
+    case U_FACT:  FFact(r, a); break;
+    case U_SIN:   FSin(r, a); break;
+    case U_COS:   FCos(r, a); break;
+    case U_TAN:   FTan(r, a); break;
+    case U_ASIN:  FAsin(r, a); break;
+    case U_ACOS:  FAcos(r, a); break;
+    case U_ATAN:  FAtan(r, a); break;
+    case U_SINH:  FSinh(r, a); break;
+    case U_COSH:  FCosh(r, a); break;
+    case U_TANH:  FTanh(r, a); break;
+    case U_ASINH: FAsinh(r, a); break;
+    case U_ACOSH: FAcosh(r, a); break;
+    case U_ATANH: FAtanh(r, a); break;
+    }
+}
+
+static void
+Unary(byte f)
+{
+    Finalize();
+    UnApply(f, &X, &X);
+    sAop = 0;
+    sPend = 0;
+}
+
+static void
+LoadX(const FN *v)
+{
+    FCopy(&X, v);
+    sEnt = 0;
+    sAop = 0;
+    sPend = 0;
+}
+
+/* ---------- Umrechnen ---------- */
+
+static void
+CatReset(void)
+{
+    sUf = 0;
+    sUt = 1;
+}
+
+static void
+UnitStep(byte *u, sword d)
+{
+    sword n = catTable[sCat][1];
+    sword v = (sword) *u + d;
+    if (v < 0) v = n - 1;
+    if (v >= n) v = 0;
+    *u = (byte) v;
+}
+
+static void
+UnitFactor(FN *r, byte u)
+{
+    const char *s = unitFactor[catTable[sCat][0] + u];
+    word n = 0;
+    while (s[n]) n++;
+    FParse(r, s, n);
+}
+
+/* aktueller Wert (auch während der Eingabe) umrechnen -> CONVR */
+static void
+ConvCalc(void)
+{
+    FN v, f;
+
+    if (sEnt) FParse(&v, ib, ibl); else FCopy(&v, &X);
+    if (!catTable[sCat][2]) {
+        UnitFactor(&f, sUf);
+        FMul(&v, &v, &f);
+        UnitFactor(&f, sUt);
+        FDiv(&CONVR, &v, &f);
+        return;
+    }
+    /* Temperatur über Kelvin */
+    if (sUf == 0) {
+        FAdd(&v, &v, &konst[C_273]);
+    } else if (sUf == 1) {
+        FAdd(&v, &v, &konst[C_459]);
+        FDiv(&v, &v, &konst[C_1P8]);
+    }
+    if (sUt == 0) {
+        FSub(&CONVR, &v, &konst[C_273]);
+    } else if (sUt == 1) {
+        FMul(&v, &v, &konst[C_1P8]);
+        FSub(&CONVR, &v, &konst[C_459]);
+    } else {
+        FCopy(&CONVR, &v);
+    }
+}
+
+static void
+KSwap(void)
+{
+    byte t;
+    Finalize();
+    ConvCalc();
+    FCopy(&X, &CONVR);
+    t = sUf; sUf = sUt; sUt = t;
+    sAop = 0;
+    sPend = 0;
+}
+
+static void
+RunKey(byte k)
+{
+    if (k <= 9) { KDigit(k); return; }
+    switch (k) {
+    case K_COMMA: KComma(); break;
+    case K_ADD:   BinOp(OP_ADD, k); break;
+    case K_SUB:   BinOp(OP_SUB, k); break;
+    case K_MUL:   BinOp(OP_MUL, k); break;
+    case K_DIV:   BinOp(OP_DIV, k); break;
+    case K_EQ:    KEq(); break;
+    case K_AC:    KAc(); break;
+    case K_NEG:   KNeg(); break;
+    case K_PCT:   KPct(); break;
+    case K_LP:    KLp(); break;
+    case K_RP:    KRp(); break;
+    case K_MC:    FZero(&MEM); break;
+    case K_MP:    Finalize(); FAdd(&MEM, &MEM, &X); break;
+    case K_MM:    Finalize(); FSub(&MEM, &MEM, &X); break;
+    case K_MR:    LoadX(&MEM); break;
+    case K_2ND:   s2nd ^= 1; needFull = TRUE; break;
+    case K_X2:    Unary(U_SQ); break;
+    case K_X3:    Unary(U_CUBE); break;
+    case K_XY:    BinOp(OP_POW, k); break;
+    case K_EX:
+        if (s2nd) BinOp(OP_RPOW, k); else Unary(U_EXP);
+        break;
+    case K_10X:   Unary(s2nd ? U_2X : U_10X); break;
+    case K_INV:   Unary(U_INV); break;
+    case K_SQRT:  Unary(U_SQRT); break;
+    case K_CBRT:  Unary(U_CBRT); break;
+    case K_YROOT: BinOp(OP_ROOT, k); break;
+    case K_LN:
+        if (s2nd) BinOp(OP_LOGY, k); else Unary(U_LN);
+        break;
+    case K_LOG:   Unary(s2nd ? U_LOG2 : U_LOG10); break;
+    case K_FACT:  Unary(U_FACT); break;
+    case K_SIN:   Unary(s2nd ? U_ASIN : U_SIN); break;
+    case K_COS:   Unary(s2nd ? U_ACOS : U_COS); break;
+    case K_TAN:   Unary(s2nd ? U_ATAN : U_TAN); break;
+    case K_E:     LoadX(&konst[C_E]); break;
+    case K_EE:    KEe(); break;
+    case K_RAD:   sDeg ^= 1; needFull = TRUE; break;
+    case K_SINH:  Unary(s2nd ? U_ASINH : U_SINH); break;
+    case K_COSH:  Unary(s2nd ? U_ACOSH : U_COSH); break;
+    case K_TANH:  Unary(s2nd ? U_ATANH : U_TANH); break;
+    case K_PI:    LoadX(&konst[C_PI]); break;
+    case K_RAND:  FRand(&X); sEnt = 0; sAop = 0; sPend = 0; break;
+    case K_BS:    KBs(); break;
+    case K_CATP:  sCat = sCat ? sCat - 1 : NUM_CATS - 1; CatReset(); break;
+    case K_CATN:  sCat = (sCat + 1 < NUM_CATS) ? sCat + 1 : 0; CatReset(); break;
+    case K_FROMP: UnitStep(&sUf, -1); break;
+    case K_FROMN: UnitStep(&sUf, 1); break;
+    case K_TOP:   UnitStep(&sUt, -1); break;
+    case K_TON:   UnitStep(&sUt, 1); break;
+    case K_SWAP:  KSwap(); break;
+    }
+}
+
+/* Taste ausführen; TRUE, wenn etwas geschah */
+static Boolean
+DoKey(byte k)
+{
+    if (k >= K_COUNT) return FALSE;
+    calcErr = FALSE;
+    if (sEst) {
+        /* Nach einem Fehler: AC löscht, Rechenzeichen werden ignoriert,
+         * alles andere beginnt neu. */
+        if (k != K_AC && k != K_RAD && k != K_2ND) {
+            if ((k >= K_ADD && k <= K_EQ) || k == K_PCT || k == K_XY) {
+                return FALSE;
+            }
+            ClearAll();
+        }
+    }
+    RunKey(k);
+    if (calcErr) {
+        ClearStacks();
+        sEst = 1;
+        sEnt = 0;
+        sPend = 0;
+        FZero(&X);
+    }
+    return TRUE;
+}
+
+/***********************************************************************
+ *              Zeichnen
+ ***********************************************************************/
+
+#pragma code_seg("DrawCode")
+
+/* logische Farben: 16-Farben-Index, R, G, B */
+static const byte colTab[12][4] = {
+    {  0, 0x00, 0x00, 0x00 },   /* Hintergrund */
+    {  8, 0x3C, 0x3C, 0x3C },   /* Zifferntasten */
+    {  7, 0xA5, 0xA5, 0xA5 },   /* AC ± % */
+    {  6, 0xFF, 0x9F, 0x0A },   /* Rechenzeichen (orange) */
+    {  8, 0x30, 0x30, 0x30 },   /* wissenschaftliche Tasten */
+    { 15, 0xFF, 0xFF, 0xFF },   /* weiß */
+    {  0, 0x00, 0x00, 0x00 },   /* schwarz */
+    {  7, 0x73, 0x73, 0x73 },   /* Ziffer gedrückt */
+    { 15, 0xD9, 0xD9, 0xD9 },   /* AC gedrückt */
+    { 14, 0xFC, 0xC7, 0x8E },   /* Rechenzeichen gedrückt */
+    {  7, 0x8E, 0x8E, 0x93 },   /* Nebentext */
+    {  7, 0xAA, 0xAA, 0xAA },   /* Fenstergrau neben dem Rechnerfeld */
+};
+static const byte styleCols[5][2] = {
+    { CL_NUM, CL_WHITE }, { CL_FN, CL_BLACK }, { CL_OP, CL_WHITE },
+    { CL_SCI, CL_WHITE }, { CL_NUM, CL_WHITE }
+};
+static const byte stylePress[5] = { CL_NUMP, CL_FNP, CL_OPP, CL_NUMP, CL_NUMP };
+
+static void
+GArea(byte c)
+{
+    if (sRgb) GrSetAreaColor(curGs, CF_RGB, colTab[c][1], colTab[c][2], colTab[c][3]);
+    else GrSetAreaColor(curGs, CF_INDEX, colTab[c][0], 0, 0);
+}
+
+static void
+GTextCol(byte c)
+{
+    if (sRgb) GrSetTextColor(curGs, CF_RGB, colTab[c][1], colTab[c][2], colTab[c][3]);
+    else GrSetTextColor(curGs, CF_INDEX, colTab[c][0], 0, 0);
+}
+
+static void
+GRect(sword l, sword t, sword r, sword b)
+{
+    GrFillRect(curGs, l, t, r, b);
+}
+
+static void
+GFont(word size)
+{
+    GrSetFont(curGs, FID_DTC_URW_SANS, MakeWWFixed(size));
+}
+
+static void
+GText(sword x, sword y, const char *s, word len)
+{
+    if (len) GrDrawText(curGs, x, y, s, len);
+}
+
+static word
+GWidth(const char *s, word len)
+{
+    return len ? GrTextWidth(curGs, s, len) : 0;
+}
+
+static word
+SLen(const char *s)
+{
+    word n = 0;
+    while (s[n]) n++;
+    return n;
+}
+
+/* ---------- dicke Linie, Rechenzeichen, Wurzel, Pi ---------- */
+
+static sword gT;    /* Strichstärke */
+
+static void
+ThickLine(sword ga, sword gb, sword gc, sword gd)
+{
+    sword dx = gc - ga, dy = gd - gb;
+    sword n = (dx < 0 ? -dx : dx);
+    sword m = (dy < 0 ? -dy : dy);
+    sword i, x, y, h = gT / 2;
+
+    if (m > n) n = m;
+    if (!n) n = 1;
+    for (i = 0; i <= n; i++) {
+        x = ga + (sword) ((sdword) dx * i / n) - h;
+        y = gb + (sword) ((sdword) dy * i / n) - h;
+        GRect(x, y, x + gT, y + gT);
+    }
+}
+
+static void
+StrokeFor(word size)
+{
+    gT = (sword) (size / 12);
+    if (gT < 2) gT = 2;
+}
+
+static sword lcx, lcy, lx, ly;
+static word  lsz, rsz;
+static sword ryo;
+static Boolean lpass;
+
+static void
+HBar(sword half)
+{
+    sword t = lcy - gT / 2;
+    GRect(lcx - half, t, lcx + half, t + gT);
+}
+
+static void
+VBar(sword half)
+{
+    sword l = lcx - gT / 2;
+    GRect(l, lcy - half, l + gT, lcy + half);
+}
+
+/* Rechenzeichen: 1 mal, 2 geteilt, 3 minus, 4 plus, 5 gleich, 6 plusminus */
+static void
+DrawGlyph(byte g)
+{
+    sword gn, b, oy;
+
+    StrokeFor(lsz);
+    gn = (sword) (lsz * 30 / 100);
+    switch (g) {
+    case 1:
+        b = gn - gn / 4;
+        ThickLine(lcx - b, lcy - b, lcx + b, lcy + b);
+        ThickLine(lcx - b, lcy + b, lcx + b, lcy - b);
+        break;
+    case 6:
+        b = gn / 4;
+        oy = lcy;
+        lcy -= b;
+        gn -= b;
+        HBar(gn);
+        VBar(gn);
+        lcy = oy + gn + 2 * gT;
+        HBar(gn);
+        lcy = oy;
+        break;
+    case 3:
+        HBar(gn);
+        break;
+    case 4:
+        HBar(gn);
+        VBar(gn);
+        break;
+    case 5:
+        oy = lcy;
+        lcy -= 2 * gT;
+        HBar(gn);
+        lcy += 4 * gT;
+        HBar(gn);
+        lcy = oy;
+        break;
+    case 2:
+        HBar(gn);
+        b = gn + gT;
+        gT += 2;
+        {
+            sword h = gT / 2;
+            GRect(lcx - h, lcy - b - h, lcx - h + gT, lcy - b - h + gT);
+            GRect(lcx - h, lcy + b - h, lcx - h + gT, lcy + b - h + gT);
+        }
+        break;
+    }
+}
+
+static sword FracX(sword gn, word p) { return lx + (sword) ((sdword) gn * p / 100); }
+static sword FracY(word p) { return ly + ryo + (sword) ((sdword) rsz * p / 100); }
+
+static void
+DrawRadical(void)
+{
+    sword gn = (sword) (rsz * 60 / 100);
+    if (lpass) {
+        StrokeFor(rsz);
+        gT /= 2;
+        if (gT < 1) gT = 1;
+        ThickLine(lx, FracY(55), FracX(gn, 30), FracY(90));
+        ThickLine(FracX(gn, 30), FracY(90), FracX(gn, 62), FracY(12));
+        GRect(FracX(gn, 62), FracY(12), lx + gn, FracY(12) + gT);
+    }
+    lx += gn;
+}
+
+static void
+DrawPi(void)
+{
+    sword gn = (sword) (rsz * 80 / 100);
+    if (lpass) {
+        sword top, bot;
+        StrokeFor(rsz);
+        top = FracY(32);
+        bot = FracY(88);
+        GRect(lx, top, lx + gn, top + gT);
+        GRect(FracX(gn, 22), top, FracX(gn, 22) + gT, bot);
+        GRect(FracX(gn, 72), top, FracX(gn, 72) + gT, bot);
+    }
+    lx += gn;
+}
+
+/* Art 0 normal, 1 hoch, 2 tief */
+static void
+RunSize(byte art)
+{
+    rsz = lsz;
+    ryo = 0;
+    if (art) {
+        rsz = lsz * 62 / 100;
+        if (rsz < 9) rsz = 9;           /* hoch/tief noch lesbar */
+        if (art == 1) ryo = -(sword) (lsz * 6 / 100);
+        else ryo = (sword) (lsz * 48 / 100);
+    }
+}
+
+/* Markup: ^ hoch, _ tief (umschalten), 7 Wurzelzeichen, 0Fh Pi */
+static void
+LabelRuns(const char *s)
+{
+    char  run[40];
+    word  n;
+    byte  art = 0;
+
+    for (;;) {
+        n = 0;
+        while (*s) {
+            char c = *s;
+            if (c == '^' || c == '_' || c == 7 || c == 0x0f) {
+                if (n) break;
+                s++;
+                if (c == '^') art = (art == 1) ? 0 : 1;
+                else if (c == '_') art = (art == 2) ? 0 : 2;
+                else {
+                    RunSize(art);
+                    if (c == 7) DrawRadical(); else DrawPi();
+                }
+                continue;
+            }
+            if (n < sizeof(run)) run[n++] = c;
+            s++;
+        }
+        if (!n) break;
+        RunSize(art);
+        GFont(rsz);
+        if (lpass) GText(lx, ly + ryo, run, n);
+        lx += (sword) GWidth(run, n);
+    }
+}
+
+/* Beschriftung zentriert um lcx/lcy, Größe lsz */
+static void
+DrawLabel(const char *s)
+{
+    if (!s[0]) return;
+    if ((byte) s[0] < 7) {
+        DrawGlyph((byte) s[0]);
+        return;
+    }
+    lpass = FALSE;
+    lx = 0;
+    LabelRuns(s);
+    lx = lcx - lx / 2;
+    ly = lcy - (sword) (lsz * TXT_YC / 100);
+    lpass = TRUE;
+    LabelRuns(s);
+}
+
+/* ---------- Tasten ---------- */
+
+static const char * const lblTab[K_COUNT] = {
+    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+    ",", "\004", "\003", "\001", "\002", "\005", "AC", "\006", "%", "(", ")",
+    "mc", "m+", "m-", "mr", "2^nd", "x^2", "x^3", "x^y", "e^x", "10^x", "1/x",
+    "^2^\007x", "^3^\007x", "^y^\007x", "ln", "log_10", "x!", "sin", "cos", "tan",
+    "e", "EE", "", "sinh", "cosh", "tanh", "\017", "", "<",
+    "<", ">", "<", ">", "<", ">", ""
+};
+
+static const char *
+Lbl2(byte k)
+{
+    switch (k) {
+    case K_EX:   return "y^x";
+    case K_10X:  return "2^x";
+    case K_LN:   return "log_y";
+    case K_LOG:  return "log_2";
+    case K_SIN:  return "sin^-1";
+    case K_COS:  return "cos^-1";
+    case K_TAN:  return "tan^-1";
+    case K_SINH: return "sinh^-1";
+    case K_COSH: return "cosh^-1";
+    case K_TANH: return "tanh^-1";
+    }
+    return NULL;
+}
+
+static const char *
+KeyLabel(byte k)
+{
+    const char *s;
+    if (k == K_AC) return sEnt ? "C" : "AC";
+    if (k == K_RAD) return sDeg ? STR(@StrRad) : STR(@StrGrad);
+    if (k == K_RAND) return STR(@StrRand);
+    if (k == K_SWAP) return STR(@StrTauschen);
+    if (s2nd && (s = Lbl2(k)) != NULL) return s;
+    return lblTab[k];
+}
+
+static const KeyDef *
+Layout(word *count)
+{
+    if (sMode == MODE_SCI) { *count = LAYSCI_COUNT; return laySci; }
+    if (sMode == MODE_CONV) { *count = LAYCONV_COUNT; return layConv; }
+    *count = LAYSTD_COUNT;
+    return layStd;
+}
+
+static word
+KeySize(const KeyDef *kd)
+{
+    if (kd->code == K_PI) return 18;
+    if (kd->style == ST_SMALL || kd->h == 24) return 12;
+    if (sMode != MODE_SCI) return (kd->style == ST_FN) ? 17 : 20;
+    if (kd->style == ST_OP) return 16;
+    return (kd->style == ST_SCI) ? 11 : 14;
+}
+
+static void
+DrawKey(const KeyDef *kd)
+{
+    byte  bg = styleCols[kd->style][0], fg = styleCols[kd->style][1];
+    sword cw;
+
+    if (kd->code == sPress) {
+        bg = stylePress[kd->style];
+    } else {
+        if (kd->style == ST_OP && kd->code != K_EQ && kd->code == sPend) {
+            bg = CL_WHITE;
+            fg = CL_OP;
+        }
+        if (kd->code == K_2ND && s2nd) {
+            bg = CL_FN;
+            fg = CL_BLACK;
+        }
+    }
+    GArea(CL_BG);
+    GRect(kd->x, kd->y, kd->x + kd->w, kd->y + kd->h);
+    GArea(bg);
+    GrFillRoundRect(curGs, kd->x, kd->y, kd->x + kd->w, kd->y + kd->h, kd->h / 2);
+    GTextCol(fg);
+    GArea(fg);
+    lsz = KeySize(kd);
+    lcy = kd->y + kd->h / 2;
+    cw = kd->w;
+    if (kd->w > kd->h && kd->code == 0) cw = kd->h;    /* breite 0: links */
+    lcx = kd->x + cw / 2;
+    DrawLabel(KeyLabel(kd->code));
+}
+
+static void
+PaintKeys(Boolean dynOnly)
+{
+    word n, i;
+    const KeyDef *kd = Layout(&n);
+    for (i = 0; i < n; i++, kd++) {
+        if (dynOnly && kd->code != K_AC &&
+            !(kd->code >= K_ADD && kd->code <= K_EQ)) {
+            continue;
+        }
+        DrawKey(kd);
+    }
+}
+
+/* ---------- Anzeige ---------- */
+
+static void
+MakeDisplay(void)
+{
+    word i, before = 0;
+    char *o = dstr;
+
+    if (sEst) {
+        const char *s = STR(@StrFehler);
+        dlen = SLen(s);
+        for (i = 0; i < dlen; i++) dstr[i] = s[i];
+        dstr[dlen] = 0;
+        return;
+    }
+    if (!sEnt) {
+        dlen = FToText(&X, DispDigits(), dstr);
+        return;
+    }
+    /* Eingabe mit Tausenderpunkten */
+    for (i = 0; i < ibl; i++) {
+        if (ib[i] == ',' || ib[i] == 'e') break;
+        if (ib[i] >= '0' && ib[i] <= '9') before++;
+    }
+    for (i = 0; i < ibl; i++) {
+        char c = ib[i];
+        *o++ = c;
+        if (before && c >= '0' && c <= '9') {
+            before--;
+            if (before && (before % 3) == 0) *o++ = '.';
+        }
+    }
+    *o = 0;
+    dlen = (word) (o - dstr);
+}
+
+static void
+PaintDisplay(void)
+{
+    word dh = 54, sz = 36, w;
+
+    if (sMode == MODE_SCI) {
+        dh = 102;
+        sz = 40;
+    }
+    GArea(CL_BG);
+    GRect(0, 0, CANVAS_W, dh);
+    MakeDisplay();
+    for (;;) {
+        GFont(sz);
+        w = GWidth(dstr, dlen);
+        if (w <= 396) break;
+        sz -= 2;
+        if (sz <= 14) {
+            GFont(sz);
+            w = GWidth(dstr, dlen);
+            break;
+        }
+    }
+    GTextCol(CL_WHITE);
+    GText(408 - (sword) w, (sword) dh - (sword) (sz * 108 / 100) - 2, dstr, dlen);
+    if (sMode == MODE_SCI) {
+        GTextCol(CL_DIM);
+        GFont(12);
+        if (!sDeg) GText(12, (sword) dh - 20, STR(@StrRad), SLen(STR(@StrRad)));
+        if (!FIsZero(&MEM)) GText(44, (sword) dh - 20, "M", 1);
+    }
+}
+
+/* ---------- Verlauf ---------- */
+
+static void
+PaintHistory(void)
+{
+    char  buf[48];
+    word  i, n, w;
+    const char *s;
+
+    GArea(CL_BG);
+    GRect(0, 56, 228, CANVAS_H);
+    GTextCol(CL_DIM);
+    GFont(11);
+    s = STR(@StrVerlauf);
+    GText(12, 58, s, SLen(s));
+    if (!sHn) {
+        s = STR(@StrKeinVerlauf);
+        GText(12, 80, s, SLen(s));
+        return;
+    }
+    for (i = 0; i < sHn; i++) {
+        GTextCol(i ? CL_DIM : CL_WHITE);
+        n = FToText(&hist[i], 9, buf);
+        GFont(16);
+        w = GWidth(buf, n);
+        GText(216 - (sword) w, 78 + 28 * (sword) i, buf, n);
+    }
+}
+
+/* ---------- Umrechnen ---------- */
+
+/* Teil Nr. idx aus "a|b|c" nach buf */
+static word
+Part(optr o, word idx, char *buf, word max)
+{
+    const char *s = STR(o);
+    word n = 0;
+    while (idx && *s) {
+        if (*s++ == '|') idx--;
+    }
+    while (*s && *s != '|' && n + 1 < max) buf[n++] = *s++;
+    buf[n] = 0;
+    return n;
+}
+
+/* zentrierter Text (mit Hochstellung) um x=113, Oberkante y */
+static void
+CenterLabel(const char *s, word size, sword y)
+{
+    lsz = size;
+    lpass = FALSE;
+    lx = 0;
+    LabelRuns(s);
+    lx = 113 - lx / 2;
+    ly = y;
+    lpass = TRUE;
+    LabelRuns(s);
+}
+
+static void
+ClrRect(sword l, sword t, sword r, sword b)
+{
+    GArea(CL_BG);
+    GRect(l, t, r, b);
+}
+
+static void
+PaintConv(void)
+{
+    char  buf[48];
+    word  n, w;
+    const char *s;
+
+    ClrRect(0, 56, 228, 74);
+    ClrRect(34, 74, 192, 100);
+    ClrRect(0, 100, 228, 120);
+    ClrRect(34, 120, 192, 146);
+    ClrRect(0, 146, 228, 188);
+    ClrRect(34, 188, 192, 214);
+    ClrRect(0, 214, 228, 248);
+    GTextCol(CL_DIM);
+    GFont(11);
+    s = STR(@StrUmrechnen);
+    GText(12, 58, s, SLen(s));
+    s = STR(@StrVon);
+    GText(12, 104, s, SLen(s));
+    s = STR(@StrNach);
+    GText(12, 172, s, SLen(s));
+    GTextCol(CL_WHITE);
+    Part(catChunk[sCat], 0, buf, sizeof(buf));
+    CenterLabel(buf, 16, 77);
+    Part(catChunk[sCat], sUf + 1, buf, sizeof(buf));
+    CenterLabel(buf, 13, 124);
+    Part(catChunk[sCat], sUt + 1, buf, sizeof(buf));
+    CenterLabel(buf, 13, 192);
+    MakeDisplay();
+    GFont(16);
+    w = GWidth(dstr, dlen);
+    GText(216 - (sword) w, 150, dstr, dlen);
+    if (!sEst) {
+        Boolean e = calcErr;
+        ConvCalc();
+        GTextCol(CL_OP);
+        if (calcErr) {
+            s = STR(@StrFehler);
+            n = SLen(s);
+            for (w = 0; w < n; w++) buf[w] = s[w];
+        } else {
+            n = FToText(&CONVR, 10, buf);
+        }
+        calcErr = e;
+        GFont(20);
+        w = GWidth(buf, n);
+        GText(216 - (sword) w, 216, buf, n);
+    }
+}
+
+static void
+PaintPanel(void)
+{
+    if (sMode == MODE_STD) PaintHistory();
+    else if (sMode == MODE_CONV) PaintConv();
+}
+
+static void
+PaintAll(void)
+{
+    GArea(CL_FRAME);
+    GRect(CANVAS_W, 0, CANVAS_W + 200, CANVAS_H + 200);
+    GRect(0, CANVAS_H, CANVAS_W, CANVAS_H + 200);
+    GArea(CL_BG);
+    GRect(0, 0, CANVAS_W, CANVAS_H);
+    PaintDisplay();
+    PaintKeys(FALSE);
+    PaintPanel();
+}
+
+/* Direkt zeichnen (außerhalb von MSG_VIS_DRAW) */
+static Boolean
+BeginDirect(void)
+{
+    curGs = @call RCalc::MSG_VIS_VUP_CREATE_GSTATE();
+    if (!curGs) return FALSE;
+    GrApplyTranslation(curGs, MakeWWFixed(orgX), MakeWWFixed(orgY));
+    return TRUE;
+}
+
+static void
+EndDirect(void)
+{
+    GrDestroyState(curGs);
+    curGs = NullHandle;
+}
+
+static void
+RedrawFull(void)
+{
+    if (BeginDirect()) {
+        PaintAll();
+        EndDirect();
+    }
+}
+
+static void
+RedrawDyn(void)
+{
+    if (BeginDirect()) {
+        PaintDisplay();
+        PaintKeys(TRUE);
+        PaintPanel();
+        EndDirect();
+    }
+}
+
+static const KeyDef *
+FindKey(byte code)
+{
+    word n, i;
+    const KeyDef *kd = Layout(&n);
+    for (i = 0; i < n; i++, kd++) {
+        if (kd->code == code) return kd;
+    }
+    return NULL;
+}
+
+/* Taste kurz gedrückt zeigen, ausführen, neu zeichnen */
+static void
+PressKey(byte code)
+{
+    const KeyDef *kd = FindKey(code);
+
+    if (kd && BeginDirect()) {
+        sPress = code;
+        DrawKey(kd);
+        sPress = K_NONE;
+        EndDirect();
+        TimerSleep(4);
+    }
+    needFull = FALSE;
+    if (DoKey(code) && needFull) {
+        RedrawFull();
+        return;
+    }
+    if (BeginDirect()) {
+        PaintDisplay();
+        PaintKeys(TRUE);
+        PaintPanel();
+        /* gedrückte Taste wieder normal zeichnen */
+        kd = FindKey(code);
+        if (kd) DrawKey(kd);
+        EndDirect();
+    }
+}
+
+/* Anzeige in die Zwischenablage */
+static void
+CopyDisplay(void)
+{
+    optr textObj;
+    MakeDisplay();
+    textObj = TextAllocClipboardObject(ClipboardGetClipboardFile(), 0, 0);
+    @call textObj::MSG_VIS_TEXT_REPLACE_ALL_PTR(dstr, dlen);
+    TextFinishWithClipboardObject(textObj, TCO_COPY,
+                                  HandleToOptr(GeodeGetProcessHandle()),
+                                  STR(@StrClipName));
+}
+
+/***********************************************************************
+ *              Start
+ ***********************************************************************/
+
+#pragma code_seg()
+
+static void
+InitCalc(void)
+{
+    word i, n;
+    word w[4];
+
+    FFromWord(&fOne, 1);
+    FFromWord(&fTwo, 2);
+    FFromWord(&fTen, 10);
+    FFromWord(&f90, 90);
+    FFromWord(&f100, 100);
+    FFromWord(&f3, 3);
+    FCopy(&fHalf, &fOne);
+    FLdexp(&fHalf, -1);
+    /* 10^(2^k) */
+    FCopy(&p10[0], &fTen);
+    for (i = 1; i < 13; i++) FMul(&p10[i], &p10[i - 1], &p10[i - 1]);
+    for (i = 0; i < NUM_CONSTS; i++) {
+        n = SLen(constText[i]);
+        FParse(&konst[i], constText[i], n);
+    }
+    w[0] = (word) PIO2HI_M; w[1] = (word) (PIO2HI_M >> 16); w[2] = w[3] = 0;
+    FFromU64(&fPio2hi, w);
+    FLdexp(&fPio2hi, -31);
+    InitCatChunks();
+    w[0] = LN2HI_W0; w[1] = LN2HI_W1; w[2] = LN2HI_W2; w[3] = 0;
+    FFromU64(&fLn2hi, w);
+    FLdexp(&fLn2hi, -40);
+    FFromWord(&f11000, 11000);
+    seed ^= TimerGetCount() | 1;
+    calcErr = FALSE;
+}
+
+@method RProcessClass, MSG_GEN_PROCESS_OPEN_APPLICATION
+{
+    MemLock(OptrToHandle(@StrFehler));      /* Texte für die ganze Laufzeit */
+    InitCalc();
+    @callsuper();
+}
+
+@method RProcessClass, MSG_GEN_PROCESS_CLOSE_APPLICATION
+{
+    MemUnlock(OptrToHandle(@StrFehler));
+    return @callsuper();
+}
+
+/***********************************************************************
+ *              Inhalt: Tastatur an das Rechnerfeld
+ ***********************************************************************/
+
+@method RContentClass, MSG_META_KBD_CHAR
+{
+    /* Alt/Strg-Kombinationen (Menükürzel), Umschalttasten und
+     * Loslassen an die UI */
+    if (!(flags & CF_RELEASE) && !(flags & CF_STATE_KEY) &&
+        !((flags >> 8) & (SS_LALT | SS_RALT | SS_LCTRL | SS_RCTRL))) {
+        @send RCalc::MSG_RCALC_KEY(character, flags, state);
+        return;
+    }
+    @callsuper();
+}
+
+/***********************************************************************
+ *              Rechnerfeld
+ ***********************************************************************/
+
+@method RCalcClass, MSG_VIS_RECALC_SIZE
+{
+    return MAKE_SIZE_DWORD(CANVAS_W, CANVAS_H);
+}
+
+@method RCalcClass, MSG_VIS_DRAW
+{
+    orgX = pself->VI_bounds.R_left;
+    orgY = pself->VI_bounds.R_top;
+    curGs = gstate;
+    GrSaveState(gstate);
+    GrApplyTranslation(gstate, MakeWWFixed(orgX), MakeWWFixed(orgY));
+    PaintAll();
+    GrRestoreState(gstate);
+    curGs = NullHandle;
+}
+
+@method RCalcClass, MSG_RCALC_SET_MODE
+{
+    sMode = (byte) selection;
+    /* laufende Eingabe auf die neue Stellenzahl kürzen */
+    Finalize();
+    RedrawFull();
+}
+
+@method RCalcClass, MSG_RCALC_SET_COLORS
+{
+    sRgb = (selection == COL_RGB);
+    RedrawFull();
+}
+
+@method RCalcClass, MSG_RCALC_COPY
+{
+    CopyDisplay();
+}
+
+@method RCalcClass, MSG_RCALC_CLEAR
+{
+    ClearAll();
+    RedrawFull();
+}
+
+static const char * const helpCtx[3] = { "Standard", "Wissenschaftlich", "Umrechnen" };
+
+@method RCalcClass, MSG_RCALC_HELP
+{
+    HelpSendHelpNotification(HT_NORMAL_HELP, "TOC", HELP_FILE);
+}
+
+/* Tastatur: Zeichen -> Tastencode */
+static const char kbdMap[] = {
+    ',', K_COMMA, '.', K_COMMA, '+', K_ADD, '-', K_SUB, '*', K_MUL, 'x', K_MUL,
+    'X', K_MUL, '/', K_DIV, ':', K_DIV, '=', K_EQ, '%', K_PCT, '(', K_LP,
+    ')', K_RP, '^', K_XY, '!', K_FACT, 'e', K_EE, 'E', K_EE, 'n', K_NEG,
+    'N', K_NEG, 'p', K_PI, 'P', K_PI, 's', K_SIN, 'S', K_SIN, 'c', K_COS,
+    'C', K_COS, 't', K_TAN, 'T', K_TAN, 'l', K_LN, 'L', K_LN, 'g', K_LOG,
+    'G', K_LOG, 'w', K_SQRT, 'W', K_SQRT, 'q', K_X2, 'Q', K_X2, 'r', K_INV,
+    'R', K_INV, 'z', K_RAND, 'Z', K_RAND, 0
+};
+/* Ziffernblock über den Scancode (auch ohne NumLock) */
+static const byte scanMap[] = {
+    0x47, 7, 0x48, 8, 0x49, 9, 0x4b, 4, 0x4c, 5, 0x4d, 6, 0x4f, 1, 0x50, 2,
+    0x51, 3, 0x52, 0, 0x53, K_COMMA, 0x4a, K_SUB, 0x4e, K_ADD, 0x37, K_MUL,
+    0x35, K_DIV, 0x1c, K_EQ, 0
+};
+
+static byte
+MapChar(byte c)
+{
+    word i;
+    if (c >= '0' && c <= '9') return (byte) (c - '0');
+    for (i = 0; kbdMap[i]; i += 2) {
+        if ((byte) kbdMap[i] == c) return (byte) kbdMap[i + 1];
+    }
+    return K_NONE;
+}
+
+@method RCalcClass, MSG_RCALC_KEY
+{
+    byte    lo = (byte) character;
+    Boolean ctrl = ((character >> 8) == CS_CONTROL);
+    byte    k = K_NONE, scan = (byte) (state >> 8);
+    word    i;
+
+    if (!ctrl) {
+        k = MapChar(lo);
+    } else {
+        switch (lo) {
+        case VC_ENTER:     k = K_EQ; break;
+        case VC_ESCAPE:    k = K_AC; break;
+        case VC_DEL:       k = K_AC; break;
+        case VC_BACKSPACE: k = K_BS; break;
+        case VC_F1:
+            HelpSendHelpNotification(HT_NORMAL_HELP, helpCtx[sMode], HELP_FILE);
+            return;
+        default:
+            /* Ziffernblock mit NumLock: Steuerzeichen '0'..'9', '+' ... */
+            if ((lo >= '0' && lo <= '9') || lo == '+' || lo == '-' ||
+                lo == '*' || lo == '/' || lo == '.' || lo == ',') {
+                k = MapChar(lo);
+            }
+            break;
+        }
+        if (k == K_NONE && scan &&
+            (!(flags & CF_EXTENDED) || scan == 0x35 || scan == 0x1c)) {
+            for (i = 0; scanMap[i]; i += 2) {
+                if (scanMap[i] == scan) {
+                    k = scanMap[i + 1];
+                    break;
+                }
+            }
+        }
+    }
+    if (k == K_NONE) {
+        @send RContent::MSG_META_FUP_KBD_CHAR(character, flags, state);
+        return;
+    }
+    PressKey(k);
+}
+
+@method RCalcClass, MSG_META_START_SELECT
+{
+    sword x = (sword) xPosition - pself->VI_bounds.R_left;
+    sword y = (sword) yPosition - pself->VI_bounds.R_top;
+    word  n, i;
+    const KeyDef *kd;
+
+    orgX = pself->VI_bounds.R_left;
+    orgY = pself->VI_bounds.R_top;
+    retVal->flags = MRF_PROCESSED;
+    @send RView::MSG_META_GRAB_FOCUS_EXCL();
+    kd = Layout(&n);
+    for (i = 0; i < n; i++, kd++) {
+        if (x >= kd->x && x < kd->x + kd->w && y >= kd->y && y < kd->y + kd->h) {
+            PressKey(kd->code);
+            return;
+        }
+    }
+    /* Verlauf (Standard): Eintrag zurückholen */
+    if (sMode == MODE_STD && x >= 8 && x < 228 && y >= 76) {
+        i = (word) (y - 76) / 28;
+        if (i < sHn) {
+            FCopy(&X, &hist[i]);
+            sEnt = 0;
+            sAop = 0;
+            sEst = 0;
+            RedrawDyn();
+        }
+    }
+}
