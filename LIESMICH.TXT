@@ -1,4 +1,4 @@
-RECHNER 1.0 FšR FREEGEOS
+RECHNER 1.1 FšR FREEGEOS
 ========================
 
 Taschenrechner nach dem Vorbild des iPhone-Rechners mit den Ansichten

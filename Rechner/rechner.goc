@@ -27,6 +27,12 @@
 
 #define CANVAS_W    420
 #define CANVAS_H    280
+/* alles um den Faktor 6/5 vergrš§ert gezeichnet (Tasten und Schrift) */
+#define SCALE_NUM   6
+#define SCALE_DEN   5
+#define SCALE_WW    ((WWFixedAsDWord) 0x00013333UL)     /* 1,2 */
+#define VIEW_W      (CANVAS_W * SCALE_NUM / SCALE_DEN)
+#define VIEW_H      (CANVAS_H * SCALE_NUM / SCALE_DEN)
 #define HELP_FILE   "Rechner Hilfe"
 
 /* Ansichten */
@@ -161,7 +167,6 @@ typedef struct {
     @message (GEN_ITEM_GROUP_APPLY_MSG) MSG_RCALC_SET_COLORS;
     @message void MSG_RCALC_COPY();
     @message void MSG_RCALC_CLEAR();
-    @message void MSG_RCALC_HELP();
     @message void MSG_RCALC_KEY(word character, word flags, word state);
 @endc;
 
@@ -190,6 +195,7 @@ typedef struct {
 
 @start ICONRESOURCE, data;
 @include "ricon.goh"
+@include "rlogo.goh"
 @end ICONRESOURCE;
 
 @start StringsUI, data;
@@ -217,7 +223,7 @@ typedef struct {
 @start Interface;
 
 @object GenPrimaryClass RPrimary = {
-    GI_comp = @REditMenu, @RViewMenu, @RHelpMenu, @RView, @RAboutDialog;
+    GI_comp = @RFileMenu, @REditMenu, @RViewMenu, @RView, @RAboutDialog;
     HINT_SIZE_WINDOW_AS_DESIRED;
     HINT_DISPLAY_NOT_RESIZABLE;
     ATTR_GEN_DISPLAY_NOT_MAXIMIZABLE;
@@ -292,18 +298,12 @@ typedef struct {
     GII_identifier = COL_RGB;
 }
 
-/* ---------- Hilfe ---------- */
+/* ---------- Datei (Beenden fŸgt die UI selbst an) ---------- */
 
-@object GenInteractionClass RHelpMenu = {
-    GI_visMoniker = 'H', "Hilfe";
-    GI_comp = @RHelpTrigger, @RInfoTrigger;
+@object GenInteractionClass RFileMenu = {
+    GI_comp = @RInfoTrigger;
     GII_visibility = GIV_POPUP;
-}
-
-@object GenTriggerClass RHelpTrigger = {
-    GI_visMoniker = 'H', "Hilfe zum Rechner";
-    GTI_destination = @RCalc;
-    GTI_actionMsg = MSG_RCALC_HELP;
+    ATTR_GEN_INTERACTION_GROUP_TYPE = (GIGT_FILE_MENU);
 }
 
 @object GenTriggerClass RInfoTrigger = {
@@ -313,23 +313,20 @@ typedef struct {
     HINT_TRIGGER_BRINGS_UP_WINDOW;
 }
 
+/* Info-Fenster wie bei GeoMoorhuhn lite */
 @object GenInteractionClass RAboutDialog = {
     GI_visMoniker = "Info Ÿber Rechner";
-    GI_comp = @RAboutIcon, @RAboutLine1, @RAboutLine2, @RAboutLine3,
-              @RAboutLine4, @RAboutLine5, @RAboutLine6, @RAboutOK;
+    GI_comp = @RAboutLine1, @RAboutLine2, @RAboutLogoGlyph,
+              @RAboutLine4, @RAboutLine5, @RAboutOK;
     GII_visibility = GIV_DIALOG;
     GII_attrs = @default | GIA_MODAL | GIA_NOT_USER_INITIATABLE;
     HINT_CENTER_CHILDREN_HORIZONTALLY;
 }
-@object GenGlyphClass RAboutIcon = {
-    GI_visMoniker = list { @RLargeIconMoniker };
-}
-@object GenGlyphClass RAboutLine1 = { GI_visMoniker = "Rechner 1.0 fŸr FreeGEOS"; }
-@object GenGlyphClass RAboutLine2 = { GI_visMoniker = "Standard, Wissenschaftlich und Umrechnen"; }
-@object GenGlyphClass RAboutLine3 = { GI_visMoniker = "Eigenes Rechenwerk mit 64-Bit-Mantisse"; }
-@object GenGlyphClass RAboutLine4 = { GI_visMoniker = "nach dem Rechner fŸr GeoWorks 1.2"; }
-@object GenGlyphClass RAboutLine5 = { GI_visMoniker = "2026 © Johannes Mšller, Syhra"; }
-@object GenGlyphClass RAboutLine6 = { GI_visMoniker = "Apache-Lizenz 2.0"; }
+@object GenGlyphClass RAboutLine1 = { GI_visMoniker = "Rechner"; }
+@object GenGlyphClass RAboutLine2 = { GI_visMoniker = "Version 1.1"; }
+@object GenGlyphClass RAboutLogoGlyph = { GI_visMoniker = list { @RAboutLogo }; }
+@object GenGlyphClass RAboutLine4 = { GI_visMoniker = "2026 © by Mšllerjaner"; }
+@object GenGlyphClass RAboutLine5 = { GI_visMoniker = "Johannes Mšller, Syhra"; }
 @object GenTriggerClass RAboutOK = {
     GI_visMoniker = "OK";
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
@@ -347,7 +344,7 @@ typedef struct {
     GVI_vertAttrs  = @default | GVDA_NO_LARGER_THAN_CONTENT
                               | GVDA_NO_SMALLER_THAN_CONTENT;
     GVI_color = { C_BLACK, 0, 0, 0 };
-    HINT_FIXED_SIZE = { SST_PIXELS | CANVAS_W, SST_PIXELS | CANVAS_H, 0 };
+    HINT_FIXED_SIZE = { SST_PIXELS | VIEW_W, SST_PIXELS | VIEW_H, 0 };
     HINT_DEFAULT_FOCUS;
     HINT_DEFAULT_TARGET;
 }
@@ -2615,7 +2612,7 @@ KeySize(const KeyDef *kd)
     if (kd->style == ST_SMALL || kd->h == 24) return 12;
     if (sMode != MODE_SCI) return (kd->style == ST_FN) ? 17 : 20;
     if (kd->style == ST_OP) return 16;
-    return (kd->style == ST_SCI) ? 11 : 14;
+    return (kd->style == ST_SCI) ? 12 : 15;
 }
 
 static void
@@ -2877,6 +2874,7 @@ BeginDirect(void)
     curGs = @call RCalc::MSG_VIS_VUP_CREATE_GSTATE();
     if (!curGs) return FALSE;
     GrApplyTranslation(curGs, MakeWWFixed(orgX), MakeWWFixed(orgY));
+    GrApplyScale(curGs, SCALE_WW, SCALE_WW);
     return TRUE;
 }
 
@@ -3001,9 +2999,20 @@ InitCalc(void)
 
 @method RProcessClass, MSG_GEN_PROCESS_OPEN_APPLICATION
 {
+    DisplayScheme ds;
+    byte          dc;
+
     MemLock(OptrToHandle(@StrFehler));      /* Texte fŸr die ganze Laufzeit */
     InitCalc();
     @callsuper();
+    /* Bei 16 Farben (oder weniger) gleich "16 Farben" wŠhlen - Echtfarben
+     * wŸrden dort nur gerastert */
+    @call RApp::MSG_GEN_APPLICATION_GET_DISPLAY_SCHEME(&ds);
+    dc = (ds.DS_displayType & DT_DISP_CLASS) >> DT_DISP_CLASS_OFFSET;
+    if (dc != DC_COLOR_8 && dc != DC_GRAY_8 && dc != DC_CF_RGB) {
+        sRgb = 0;
+        @call RColorList::MSG_GEN_ITEM_GROUP_SET_SINGLE_SELECTION(COL_16, FALSE);
+    }
 }
 
 @method RProcessClass, MSG_GEN_PROCESS_CLOSE_APPLICATION
@@ -3034,7 +3043,7 @@ InitCalc(void)
 
 @method RCalcClass, MSG_VIS_RECALC_SIZE
 {
-    return MAKE_SIZE_DWORD(CANVAS_W, CANVAS_H);
+    return MAKE_SIZE_DWORD(VIEW_W, VIEW_H);
 }
 
 @method RCalcClass, MSG_VIS_DRAW
@@ -3044,6 +3053,7 @@ InitCalc(void)
     curGs = gstate;
     GrSaveState(gstate);
     GrApplyTranslation(gstate, MakeWWFixed(orgX), MakeWWFixed(orgY));
+    GrApplyScale(gstate, SCALE_WW, SCALE_WW);
     PaintAll();
     GrRestoreState(gstate);
     curGs = NullHandle;
@@ -3076,10 +3086,6 @@ InitCalc(void)
 
 static const char * const helpCtx[3] = { "Standard", "Wissenschaftlich", "Umrechnen" };
 
-@method RCalcClass, MSG_RCALC_HELP
-{
-    HelpSendHelpNotification(HT_NORMAL_HELP, "TOC", HELP_FILE);
-}
 
 /* Tastatur: Zeichen -> Tastencode */
 static const char kbdMap[] = {
@@ -3154,8 +3160,8 @@ MapChar(byte c)
 
 @method RCalcClass, MSG_META_START_SELECT
 {
-    sword x = (sword) xPosition - pself->VI_bounds.R_left;
-    sword y = (sword) yPosition - pself->VI_bounds.R_top;
+    sword x = (sword) (((sdword) xPosition - pself->VI_bounds.R_left) * SCALE_DEN / SCALE_NUM);
+    sword y = (sword) (((sdword) yPosition - pself->VI_bounds.R_top) * SCALE_DEN / SCALE_NUM);
     word  n, i;
     const KeyDef *kd;
 

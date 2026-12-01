@@ -52,9 +52,18 @@ Ansicht, **Strg+C** Kopieren.
 - Gezeichnet wird mit echten GEOS-Funktionen (`GrFillRoundRect`,
   `GrTextWidth`) statt mit selbst gerechneten Tastenformen und
   Schriftbreiten.
-- „Info über Rechner“ ist ein eigenes Fenster (Menü Hilfe); die Hilfe ist
-  eine echte FreeGEOS-Hilfe „Rechner Hilfe“ mit Kontexten je Ansicht
-  (Vorschlag in `hilfe/HILFE-VORSCHLAG.TXT`).
+- Tasten und Schrift sind um den Faktor 1,2 größer gezeichnet (Fenster
+  504 x 336); das passt auch auf VGA 640 x 480.
+- Bei 16 Farben (z. B. VGA) wird gleich „16 Farben“ gewählt, Echtfarben
+  würden dort nur gerastert.
+- „Info über Rechner“ steht im Menü Datei, aufgebaut wie bei GeoMoorhuhn
+  lite (mit Möllerjaner-Logo). Die Hilfe ist eine eigene FreeGEOS-Hilfe
+  „Rechner Hilfe“ („?“ in der Titelleiste, F1 je Ansicht), Vorschlag in
+  `hilfe/HILFE-VORSCHLAG.TXT`.
+- Neues Programmsymbol nach dem iPhone-Rechner: hellgraue Kachel, schwarzer
+  Rechner, 3 x 3 Tasten mit hellroter rechter Spalte (16 Farben haben kein
+  Orange). Gezeichnet von `tools/make_icon.py`, das große Symbol liegt als
+  `icon/rechner-64x40.pcx` für den Icon-Editor bereit.
 - Alle sichtbaren Texte (auch die Einheitennamen) liegen in der Ressource
   `StringsUI` und lassen sich im ResEdit übersetzen.
 
@@ -75,8 +84,9 @@ pmake rechner.geo    (normale Version)
 Bearbeiten liegt dieselbe Quelle in UTF-8 unter `quelle-utf8/`;
 `tools/to_geos.sh` wandelt sie zurück. `tools/gen_data.py` erzeugt
 Konstanten, Einheiten und Tastenlage (`rdata.goh`, `rstrings.goh`,
-`rcats.goh`, benötigt `mpmath`), `tools/pcx2goc.py` die Programmsymbole aus
-`icon/rechner.pcx` (benötigt `pillow`).
+`rcats.goh`, benötigt `mpmath`), `tools/make_icon.py` die Programmsymbole
+(`ricon.goh`, benötigt `pillow`). `rlogo.goh` ist das Möllerjaner-Logo aus
+GeoMoorhuhn lite.
 
 ## Geprüft
 
@@ -86,7 +96,8 @@ Konstanten, Einheiten und Tastenlage (`rdata.goh`, `rstrings.goh`,
 - `test/test_math.py` vergleicht das Rechenwerk mit `mpmath`: größter
   relativer Fehler etwa 4·10⁻¹⁸ (sin/cos/tan bei Werten bis 1000: 5·10⁻¹⁵).
 - In einem selbst gebauten FreeGEOS (CI-Stand Dez. 2026, DOSBox, 64K
-  Farben) gestartet: alle drei Ansichten, Menüs, Info-Fenster, Tastatur und
+  Farben, außerdem VGA 640 x 480 mit 16 Farben) gestartet: alle drei
+  Ansichten, Menüs, Info-Fenster, Programmsymbol, Tastatur und
   Ziffernblock, Maus, Echtfarben und 16 Farben, große Zahlen (1000! =
   4,0238726007709e2567). Bilder unter `bilder/`.
 
@@ -102,8 +113,8 @@ Konstanten, Einheiten und Tastenlage (`rdata.goh`, `rstrings.goh`,
 | `quelle-utf8/` | Quelltext in UTF-8 |
 | `fertig/` | fertige rechner.geo und rechnerec.geo |
 | `hilfe/` | Vorschlag für die Hilfedatei „Rechner Hilfe“ |
-| `icon/` | Programmsymbol rechner.pcx (wie GeoWorks 1) |
-| `tools/` | gen_data.py, units.py, pcx2goc.py, to_geos.sh |
+| `icon/` | rechner-64x40.pcx (neues Symbol), vorschau.png, rechner.pcx (Symbol der GeoWorks-1-Ausgabe) |
+| `tools/` | gen_data.py, units.py, make_icon.py, to_geos.sh |
 | `test/` | Prüfung von Rechenwerk und Rechenlogik unter Linux |
 | `bilder/` | Aufnahmen aus FreeGEOS |
 

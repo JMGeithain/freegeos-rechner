@@ -4,7 +4,7 @@ Vorschlag für die Hilfedatei „Rechner Hilfe“ (USERDATA\HELP)
 Die Hilfe wird in GeoWrite geschrieben und mit dem Hilfe-Editor zur echten
 FreeGEOS-Hilfe umgewandelt. Der Rechner ruft diese Kontexte auf:
 
-  TOC               Hilfe-Menü, „?“ in der Titelleiste
+  TOC               „?“ in der Titelleiste
   Standard          F1 in der Ansicht Standard
   Wissenschaftlich  F1 in der Ansicht Wissenschaftlich
   Umrechnen         F1 in der Ansicht Umrechnen
