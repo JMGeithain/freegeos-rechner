@@ -60,8 +60,8 @@ Ansicht, **Strg+C** Kopieren.
   lite (mit Möllerjaner-Logo). Die Hilfe ist eine eigene FreeGEOS-Hilfe
   „Rechner Hilfe“ („?“ in der Titelleiste, F1 je Ansicht), Vorschlag in
   `hilfe/HILFE-VORSCHLAG.TXT`.
-- Neues Programmsymbol nach dem iPhone-Rechner: hellgraue Kachel, schwarzer
-  Rechner, 3 x 3 Tasten mit hellroter rechter Spalte (16 Farben haben kein
+- Neues Programmsymbol nach dem iPhone-Rechner: schwarzer
+  Rechner auf durchsichtigem Grund, 3 x 3 Tasten mit hellroter rechter Spalte (16 Farben haben kein
   Orange). Gezeichnet von `tools/make_icon.py`, das große Symbol liegt als
   `icon/rechner-64x40.pcx` für den Icon-Editor bereit.
 - Alle sichtbaren Texte (auch die Einheitennamen) liegen in der Ressource

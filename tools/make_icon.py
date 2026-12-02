@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Programmsymbol des Rechners nach dem Vorbild des iPhone-Rechner-Icons:
-hellgraue Kachel, schwarzer Rechner, helle Anzeige, 3 x 3 runde Tasten,
+schwarzer Rechner (ohne Kachel, durchsichtiger Grund), helle Anzeige, 3 x 3 runde Tasten,
 rechte Spalte orange. Gezeichnet Punkt für Punkt in den 16 GEOS-Farben.
 
 Erzeugt Rechner/ricon.goh (groß 64x40, normal 48x30, klein 32x20,
@@ -20,6 +20,7 @@ BLACK, BROWN, LGRAY, DGRAY, LRED, YELLOW, WHITE = 0, 6, 7, 8, 12, 14, 15
 ORANGE = LRED                # 16 Farben haben kein Orange: Hellrot wirkt am ehesten so
 
 CIRCLES = {
+    6: ['.####.', '######', '######', '######', '######', '.####.'],
     5: ['.###.', '#####', '#####', '#####', '.###.'],
     4: ['.##.', '####', '####', '.##.'],
     3: ['###', '###', '###'],
@@ -45,11 +46,10 @@ def blob(img, x0, y0, d, c):
 
 
 def icon(W, H, tile, tr, body, br, disp, btn, gap, top, dgap, tool=False):
-    """W x H Bild; Kachel tile x tile mittig; Rechner body=(b, h) in der Kachel"""
+    """W x H Bild, Rechner mittig; tile/tr werden nicht mehr benutzt"""
     img = [[T] * W for _ in range(H)]
     tx, ty = (W - tile) // 2, (H - tile) // 2
-    if not tool:
-        rrect(img, tx, ty, tile, tile, tr, LGRAY)
+    # keine Kachel mehr: der Rechner steht frei auf durchsichtigem Grund
     # Rechnergröße aus Tasten, Rand m und Anzeige
     m, bottom = body
     bw = 3 * btn + 2 * gap + 2 * m
@@ -71,11 +71,10 @@ def icon(W, H, tile, tr, body, br, disp, btn, gap, top, dgap, tool=False):
 
 
 SIZES = [
-    # name, groesse, stil, W, H, Kachel, Radius, Rechner, Radius, Anzeige, Taste, Abstand, oben, Abstand Anzeige
     # name, groesse, stil, W, H, Kachel, Radius, (Rand, unten), Radius, Anzeige, Taste, Abstand, oben, Abstand Anzeige
-    ('RLargeIconMoniker', 'large', 'icon', 64, 40, 40, 9, (3, 3), 3, 6, 5, 1, 3, 3),
-    ('RSmallIconMoniker', 'standard', 'icon', 48, 30, 30, 7, (2, 2), 2, 4, 4, 1, 2, 2),
-    ('RTinyIconMoniker', 'tiny', 'icon', 32, 20, 20, 5, (2, 2), 2, 3, 2, 1, 2, 1),
+    ('RLargeIconMoniker', 'large', 'icon', 64, 40, 40, 9, (3, 3), 3, 7, 6, 2, 3, 3),
+    ('RSmallIconMoniker', 'standard', 'icon', 48, 30, 30, 7, (2, 2), 2, 5, 5, 1, 2, 2),
+    ('RTinyIconMoniker', 'tiny', 'icon', 32, 20, 20, 5, (2, 1), 2, 3, 3, 1, 2, 2),
     ('RMiniIconMoniker', 'tiny', 'tool', 15, 15, 15, 0, (2, 1), 2, 2, 2, 1, 1, 1),
 ]
 
