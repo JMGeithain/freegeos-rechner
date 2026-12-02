@@ -1,6 +1,6 @@
 ##############################################################################
 #
-#  PROJEKT:   Rechner 1.0 fuer FreeGEOS
+#  PROJEKT:   Rechner 1.1 fuer FreeGEOS
 #             FreeGEOS-Ausgabe des "Rechner" fuer GeoWorks 1.2
 #  DATEI:     rechner.gp  -  Geode-Parameter fuer den GLUE-Linker
 #

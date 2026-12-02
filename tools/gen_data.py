@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Erzeugt quelle-utf8/rdata.goh (Konstanten, Einheiten, Tastenlage) und
-quelle-utf8/rstrings.goh (Kategorie- und Einheitennamen als Chunks fuer den
+"""Erzeugt Rechner/rdata.goh (Konstanten, Einheiten, Tastenlage) und
+Rechner/rstrings.goh (Kategorie- und Einheitennamen als Chunks fuer den
 ResEdit). Uebernommen aus tools/gen_consts.py des GeoWorks-1-Rechners.
 Benoetigt mpmath."""
 import os, sys
@@ -10,7 +10,22 @@ here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
 from units import CATEGORIES
 
-out_dir = os.path.join(here, '..', 'quelle-utf8')
+out_dir = os.path.join(here, '..', 'Rechner')
+
+
+def geos(t):
+    """Text als C-String im GEOS-Zeichensatz, nur ASCII: Umlaute als \\xHH
+    (bei folgender Hex-Ziffer wird der String geteilt: \"Fl\\x8a\" \"che\")."""
+    out = ''
+    for i, c in enumerate(t):
+        if ord(c) < 128:
+            out += c
+            continue
+        out += '\\x%02x' % c.encode('mac_roman')[0]
+        if i + 1 < len(t) and t[i + 1] in '0123456789abcdefABCDEF':
+            out += '" "'
+    return '"' + out + '"'
+
 
 
 def dec(x, n=22):
@@ -125,7 +140,7 @@ def emit(name, entries):
 emit('layStd', std)
 emit('laySci', sci)
 emit('layConv', conv)
-open(os.path.join(out_dir, 'rdata.goh'), 'w', encoding='utf-8').write('\n'.join(L) + '\n')
+open(os.path.join(out_dir, 'rdata.goh'), 'w', encoding='ascii').write('\n'.join(L) + '\n')
 
 # ---------------------------------------------------------------- Namen
 S = ['/* Erzeugt von tools/gen_data.py - nicht von Hand aendern.',
@@ -133,12 +148,12 @@ S = ['/* Erzeugt von tools/gen_data.py - nicht von Hand aendern.',
      ' * In Einheitennamen steht ^ fuer Hochstellung (m^2). */']
 for c in CATEGORIES:
     names = [c['name']] + [u['name'] for u in c['units']]
-    S.append('@chunk char StrCat_%s[] = "%s";' % (c['id'], '|'.join(names)))
-open(os.path.join(out_dir, 'rstrings.goh'), 'w', encoding='utf-8').write('\n'.join(S) + '\n')
+    S.append('@chunk char StrCat_%s[] = %s;' % (c['id'], geos('|'.join(names))))
+open(os.path.join(out_dir, 'rstrings.goh'), 'w', encoding='ascii').write('\n'.join(S) + '\n')
 L2 = ['/* Erzeugt von tools/gen_data.py */', 'static void', 'InitCatChunks(void)', '{']
 for i, c in enumerate(CATEGORIES):
     L2.append('    catChunk[%d] = @StrCat_%s;' % (i, c['id']))
 L2.append('}')
-open(os.path.join(out_dir, 'rcats.goh'), 'w', encoding='utf-8').write('\n'.join(L2) + '\n')
+open(os.path.join(out_dir, 'rcats.goh'), 'w', encoding='ascii').write('\n'.join(L2) + '\n')
 print('rdata.goh: %d Konstanten, %d Kategorien, %d Einheiten, Tasten %d/%d/%d'
       % (len(C), len(CATEGORIES), len(units), len(std), len(sci), len(conv)))

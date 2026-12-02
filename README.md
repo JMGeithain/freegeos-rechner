@@ -80,9 +80,12 @@ pmake                (rechnerec.geo)
 pmake rechner.geo    (normale Version)
 ```
 
-`Rechner/` ist im GEOS-Zeichensatz (Mac Roman) gespeichert. Zum Lesen und
-Bearbeiten liegt dieselbe Quelle in UTF-8 unter `quelle-utf8/`;
-`tools/to_geos.sh` wandelt sie zurück. `tools/gen_data.py` erzeugt
+Es gibt nur eine Quelle: `Rechner/` in reinem ASCII, wie bei GEOS-Code
+üblich. Zeichen des GEOS-Zeichensatzes stehen in den Strings als `\xHH`
+(`"L\x8ange"` = „Länge“; folgt eine Hex-Ziffer, wird der C-String geteilt:
+`"Fl\x8a" "che"`, in Monikern, die goc nicht verketten kann, oktal:
+`"Info \237ber Rechner"`). In Kommentaren steht ae, oe, ue, ss.
+`tools/gen_data.py` erzeugt
 Konstanten, Einheiten und Tastenlage (`rdata.goh`, `rstrings.goh`,
 `rcats.goh`, benötigt `mpmath`), `tools/make_icon.py` die Programmsymbole
 (`ricon.goh`, benötigt `pillow`). `rlogo.goh` ist das Möllerjaner-Logo aus
@@ -91,7 +94,7 @@ GeoMoorhuhn lite.
 ## Geprüft
 
 - `test/run_tests.py` übersetzt Rechenwerk und Rechenlogik aus
-  `quelle-utf8/rechner.goc` für Linux und spielt die 55 Tastenfolgen des
+  `Rechner/rechner.goc` für Linux und spielt die 55 Tastenfolgen des
   GeoWorks-1-Rechners sowie weitere Grenzfälle durch (0 Fehler).
 - `test/test_math.py` vergleicht das Rechenwerk mit `mpmath`: größter
   relativer Fehler etwa 4·10⁻¹⁸ (sin/cos/tan bei Werten bis 1000: 5·10⁻¹⁵).
@@ -109,12 +112,11 @@ GeoMoorhuhn lite.
 
 | Ordner | Inhalt |
 |---|---|
-| `Rechner/` | Projekt für das SDK (rechner.goc, rechner.gp, erzeugte .goh) |
-| `quelle-utf8/` | Quelltext in UTF-8 |
+| `Rechner/` | Quelltext und Projekt für das SDK (rechner.goc, rechner.gp, erzeugte .goh) |
 | `fertig/` | fertige rechner.geo und rechnerec.geo |
 | `hilfe/` | Vorschlag für die Hilfedatei „Rechner Hilfe“ |
 | `icon/` | rechner-64x40.pcx (neues Symbol), vorschau.png, rechner.pcx (Symbol der GeoWorks-1-Ausgabe) |
-| `tools/` | gen_data.py, units.py, make_icon.py, to_geos.sh |
+| `tools/` | gen_data.py, units.py, make_icon.py |
 | `test/` | Prüfung von Rechenwerk und Rechenlogik unter Linux |
 | `bilder/` | Aufnahmen aus FreeGEOS |
 

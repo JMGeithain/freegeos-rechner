@@ -3,7 +3,7 @@
 hellgraue Kachel, schwarzer Rechner, helle Anzeige, 3 x 3 runde Tasten,
 rechte Spalte orange. Gezeichnet Punkt für Punkt in den 16 GEOS-Farben.
 
-Erzeugt quelle-utf8/ricon.goh (groß 64x40, normal 48x30, klein 32x20,
+Erzeugt Rechner/ricon.goh (groß 64x40, normal 48x30, klein 32x20,
 Werkzeug 15x15 - alle 4 Bit mit Maske), icon/rechner-64x40.pcx zum
 Nachbearbeiten im Icon-Editor und icon/vorschau.png.
 Aufruf:  python3 make_icon.py"""
@@ -122,7 +122,7 @@ for name, size, style, W, H, *p in SIZES:
                  '    color = color4;\n    cachedSize = %d, %d;\n    gstring {\n'
                  '\tGSDrawBitmapAtCP(%d),\n\tBitmap(%d, %d, BMC_UNCOMPACTED, (BMF_4BIT | BMT_MASK)),\n'
                  '%s,\n\tGSEndString()\n    }\n}\n\n' % (name, size, style, W, H, len(d) + 6, W, H, fmt(d)))
-open(os.path.join(here, '..', 'quelle-utf8', 'ricon.goh'), 'w').write(''.join(parts))
+open(os.path.join(here, '..', 'Rechner', 'ricon.goh'), 'w').write(''.join(parts))
 
 # PCX des großen Symbols (Schwarz = durchsichtig wie beim GeoWorks-1-Icon nicht
 # möglich, da der Rechner schwarz ist: durchsichtig = Weiß)
