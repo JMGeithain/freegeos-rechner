@@ -74,8 +74,8 @@ Mit dem FreeGEOS-SDK aus [bluewaysw/pcgeos](https://github.com/bluewaysw/pcgeos)
 ### Windows 11 / PowerShell 5.1
 
 Der Build wurde unter Windows 11 mit PowerShell 5.1, dem FreeGEOS-Verzeichnis
-`C:\\Geos\\pcgeos`, Open Watcom unter `C:\\WATCOM-V2` und den
-Buildwerkzeugen aus `C:\\GlobalPC.SDK\\gpc\\bin` erfolgreich durchgeführt.
+`C:\Geos\pcgeos`, Open Watcom unter `C:\WATCOM-V2` und den
+Buildwerkzeugen aus `C:\GlobalPC.SDK\gpc\bin` erfolgreich durchgeführt.
 
 Wichtig: Der GOC-Compiler aus dem FreeGEOS-Verzeichnis muss vor einem eventuell
 vorhandenen älteren GOC aus einem anderen SDK im `PATH` stehen. Andernfalls
@@ -86,19 +86,19 @@ In einer PowerShell-Sitzung die Umgebungsvariablen setzen (Pfade bei Bedarf
 an die eigene Installation anpassen):
 
 ```powershell
-$env:ROOT_DIR = "C:\\Geos\\pcgeos"
-$env:LOCAL_ROOT = "$env:ROOT_DIR\\Local"
-$env:WATCOM = "C:\\WATCOM-V2"
-$env:PATH = "$env:ROOT_DIR\\bin;$env:PATH"
+$env:ROOT_DIR = "C:\Geos\pcgeos"
+$env:LOCAL_ROOT = "$env:ROOT_DIR\Local"
+$env:WATCOM = "C:\WATCOM-V2"
+$env:PATH = "$env:ROOT_DIR\bin;$env:PATH"
 ```
 
 Danach aus dem geklonten Repository den Quellordner in den lokalen Build-Bereich
 kopieren und dorthin wechseln:
 
 ```powershell
-New-Item -ItemType Directory -Path "$env:LOCAL_ROOT\\Appl\\Rechner" -Force
-Copy-Item ".\\Rechner\\*" "$env:LOCAL_ROOT\\Appl\\Rechner" -Recurse -Force
-Set-Location "$env:LOCAL_ROOT\\Appl\\Rechner"
+New-Item -ItemType Directory -Path "$env:LOCAL_ROOT\Appl\Rechner" -Force
+Copy-Item ".\Rechner\*" "$env:LOCAL_ROOT\Appl\Rechner" -Recurse -Force
+Set-Location "$env:LOCAL_ROOT\Appl\Rechner"
 ```
 
 Build-Reihenfolge:
@@ -112,7 +112,7 @@ pmake Rechner.geo
 
 `mkmf` erzeugt das Makefile und startet seinerseits bereits `pmake depend`.
 Der explizite Aufruf von `pmake depend` danach ist eine zusätzliche
-Abhängigkeitsprüfung. Entscheidend ist, dass `$env:ROOT_DIR\\bin` im
+Abhängigkeitsprüfung. Entscheidend ist, dass `$env:ROOT_DIR\bin` im
 `PATH` vor dem Verzeichnis eines älteren GOC-Compilers steht.
 
 - `pmake` baut die Fehlerprüf-Version `Rechnerec.geo`.
@@ -129,15 +129,15 @@ durch verschiebbare Ressourcen reduziert werden sollte; das verhinderte den
 Link nicht.
 
 Die erzeugten Dateien liegen anschließend in
-`%LOCAL_ROOT%\\Appl\\Rechner`. Für die Ablage im Repository können sie
+`%LOCAL_ROOT%\Appl\Rechner`. Für die Ablage im Repository können sie
 nach `fertig` kopiert und dort einheitlich kleingeschrieben abgelegt werden:
 
 ```powershell
-$source = "$env:LOCAL_ROOT\\Appl\\Rechner"
-$target = "$HOME\\freegeos-rechner\\fertig"
+$source = "$env:LOCAL_ROOT\Appl\Rechner"
+$target = "$HOME\freegeos-rechner\fertig"
 New-Item -ItemType Directory -Path $target -Force
-Copy-Item "$source\\Rechnerec.geo" "$target\\rechnerec.geo" -Force
-Copy-Item "$source\\Rechner.geo" "$target\\rechner.geo" -Force
+Copy-Item "$source\Rechnerec.geo" "$target\rechnerec.geo" -Force
+Copy-Item "$source\Rechner.geo" "$target\rechner.geo" -Force
 ```
 
 ### Andere Build-Umgebungen
@@ -145,8 +145,8 @@ Copy-Item "$source\\Rechner.geo" "$target\\rechner.geo" -Force
 Im FreeGEOS-Buildbereich:
 
 ```
-copy Rechner %LOCAL_ROOT%\\Appl\\Rechner
-cd %LOCAL_ROOT%\\Appl\\Rechner
+copy Rechner %LOCAL_ROOT%\Appl\Rechner
+cd %LOCAL_ROOT%\Appl\Rechner
 mkmf
 pmake depend
 pmake                (rechnerec.geo)
