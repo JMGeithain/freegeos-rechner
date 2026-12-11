@@ -69,27 +69,90 @@ Ansicht, **Strg+C** Kopieren.
 
 ## Bauen
 
-Mit dem FreeGEOS-SDK aus [bluewaysw/pcgeos](https://github.com/bluewaysw/pcgeos):
+Mit dem FreeGEOS-SDK aus [bluewaysw/pcgeos](https://github.com/bluewaysw/pcgeos).
+
+### Windows 11 / PowerShell 5.1
+
+Der Build wurde unter Windows 11 mit PowerShell 5.1, dem FreeGEOS-Verzeichnis
+`C:\\Geos\\pcgeos`, Open Watcom unter `C:\\WATCOM-V2` und den
+Buildwerkzeugen aus `C:\\GlobalPC.SDK\\gpc\\bin` erfolgreich durchgeführt.
+
+Wichtig: Der GOC-Compiler aus dem FreeGEOS-Verzeichnis muss vor einem eventuell
+vorhandenen älteren GOC aus einem anderen SDK im `PATH` stehen. Andernfalls
+kann `pmake depend` mit der Meldung `-c requires the name of a compiler`
+abbrechen.
+
+In einer PowerShell-Sitzung die Umgebungsvariablen setzen (Pfade bei Bedarf
+an die eigene Installation anpassen):
+
+```powershell
+$env:ROOT_DIR = "C:\\Geos\\pcgeos"
+$env:LOCAL_ROOT = "$env:ROOT_DIR\\Local"
+$env:WATCOM = "C:\\WATCOM-V2"
+$env:PATH = "$env:ROOT_DIR\\bin;$env:PATH"
+```
+
+Danach aus dem geklonten Repository den Quellordner in den lokalen Build-Bereich
+kopieren und dorthin wechseln:
+
+```powershell
+New-Item -ItemType Directory -Path "$env:LOCAL_ROOT\\Appl\\Rechner" -Force
+Copy-Item ".\\Rechner\\*" "$env:LOCAL_ROOT\\Appl\\Rechner" -Recurse -Force
+Set-Location "$env:LOCAL_ROOT\\Appl\\Rechner"
+```
+
+Build-Reihenfolge:
+
+```powershell
+mkmf
+pmake depend
+pmake
+pmake Rechner.geo
+```
+
+`mkmf` erzeugt das Makefile und startet seinerseits bereits `pmake depend`.
+Der explizite Aufruf von `pmake depend` danach ist eine zusätzliche
+Abhängigkeitsprüfung. Entscheidend ist, dass `$env:ROOT_DIR\\bin` im
+`PATH` vor dem Verzeichnis eines älteren GOC-Compilers steht.
+
+- `pmake` baut die Fehlerprüf-Version `Rechnerec.geo`.
+- `pmake Rechner.geo` baut die normale Version. **Das große R ist wichtig:**
+  Der Aufruf `pmake rechner.geo` übergab in der getesteten Windows-Umgebung
+  keine GP-Projektdatei an Glue und endete mit
+  `Error Missing glue parameter file (.gp file)`. Mit `Rechner.geo` wurde
+  korrekt `Rechner.gp` verwendet und der Link erfolgreich abgeschlossen.
+
+Die erfolgreiche Windows-Kompilierung verwendete Open Watcom 2.0 (16-Bit
+x86-Compiler). Beide C-Übersetzungen endeten mit 0 Warnungen und 0 Fehlern.
+Glue meldete bei beiden Builds lediglich den Hinweis, dass der feste Speicher
+durch verschiebbare Ressourcen reduziert werden sollte; das verhinderte den
+Link nicht.
+
+Die erzeugten Dateien liegen anschließend in
+`%LOCAL_ROOT%\\Appl\\Rechner`. Für die Ablage im Repository können sie
+nach `fertig` kopiert und dort einheitlich kleingeschrieben abgelegt werden:
+
+```powershell
+$source = "$env:LOCAL_ROOT\\Appl\\Rechner"
+$target = "$HOME\\freegeos-rechner\\fertig"
+New-Item -ItemType Directory -Path $target -Force
+Copy-Item "$source\\Rechnerec.geo" "$target\\rechnerec.geo" -Force
+Copy-Item "$source\\Rechner.geo" "$target\\rechner.geo" -Force
+```
+
+### Andere Build-Umgebungen
+
+Im FreeGEOS-Buildbereich:
 
 ```
-copy Rechner %LOCAL_ROOT%\Appl\Rechner
-cd %LOCAL_ROOT%\Appl\Rechner
+copy Rechner %LOCAL_ROOT%\\Appl\\Rechner
+cd %LOCAL_ROOT%\\Appl\\Rechner
 mkmf
 pmake depend
 pmake                (rechnerec.geo)
-pmake rechner.geo    (normale Version)
+pmake rechner.geo    (normale Version; Zielschreibweise ggf. plattformspezifisch)
 ```
 
-Es gibt nur eine Quelle: `Rechner/` in reinem ASCII, wie bei GEOS-Code
-üblich. Zeichen des GEOS-Zeichensatzes stehen in den Strings als `\xHH`
-(`"L\x8ange"` = „Länge“; folgt eine Hex-Ziffer, wird der C-String geteilt:
-`"Fl\x8a" "che"`, in Monikern, die goc nicht verketten kann, oktal:
-`"Info \237ber Rechner"`). In Kommentaren steht ae, oe, ue, ss.
-`tools/gen_data.py` erzeugt
-Konstanten, Einheiten und Tastenlage (`rdata.goh`, `rstrings.goh`,
-`rcats.goh`, benötigt `mpmath`), `tools/make_icon.py` die Programmsymbole
-(`ricon.goh`, benötigt `pillow`). `rlogo.goh` ist das Möllerjaner-Logo aus
-GeoMoorhuhn lite.
 
 ## Geprüft
 
