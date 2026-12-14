@@ -15,6 +15,21 @@
  *
  ***********************************************************************/
 
+/* So liest sich diese Datei:
+ * 1. Konstanten, Klassen und @object-Oberflaeche (Menues, Fenster).
+ * 2. Globaler Zustand (Ansicht, Eingabe, Stapel, Verlauf).
+ * 3. Eigenes Gleitkomma-Rechenwerk FN/WN, dann Funktionen wie
+ *    sin, ln, Potenz und Fakultaet, danach Zahl-zu-Text.
+ * 4. Rechenlogik: Tastencodes, Punkt vor Strich, Klammern,
+ *    Verlauf und Umrechnen. DoKey/RunKey sind der Einstieg.
+ * 5. Zeichnen aller Tasten/Anzeigen in einem festen 420x280-Feld.
+ * 6. Start (InitCalc) und @method-Nachrichten fuer Oeffnen,
+ *    Tastatur, Maus, Ansicht, Farben, Kopieren und Loeschen.
+ * Der eigentliche Ablauf beginnt bei MSG_GEN_PROCESS_OPEN_
+ * APPLICATION, danach kommen Maus-/Tastatur-Nachrichten an RCalc.
+ * Erzeugte Tabellen (Konstanten, Layouts, Einheiten, Kategorien)
+ * stehen in den eingebundenen .goh-Dateien, nicht hier.
+ */
 @include <stdapp.goh>
 @include <Objects/vTextC.goh>
 @include <Objects/helpCC.goh>
@@ -26,6 +41,10 @@
  *              Konstanten
  ***********************************************************************/
 
+/* Logisches Zeichenfeld 420x280 Einheiten. Alle Tastenlagen in
+ * rdata.goh und alle Paint-Funktionen rechnen in diesem Mass;
+ * erst der GState skaliert es um 6/5 auf 504x336 Bildpunkte.
+ */
 #define CANVAS_W    420
 #define CANVAS_H    280
 /* alles um den Faktor 6/5 vergroessert gezeichnet (Tasten und Schrift) */
@@ -34,18 +53,32 @@
 #define SCALE_WW    ((WWFixedAsDWord) 0x00013333UL)     /* 1,2 */
 #define VIEW_W      (CANVAS_W * SCALE_NUM / SCALE_DEN)
 #define VIEW_H      (CANVAS_H * SCALE_NUM / SCALE_DEN)
+/* Name der Hilfedatei (USERDATA/HELP); F1 und Fragezeichen in
+ * der Titelleiste oeffnen sie mit ansichtabhaengigem Kontext.
+ */
 #define HELP_FILE   "Rechner Hilfe"
 
 /* Ansichten */
+/* Ansicht: 0 Standard mit Verlauf, 1 Wissenschaftlich,
+ * 2 Umrechnen. sMode steuert Layout, Anzeige und linkes Feld.
+ */
 #define MODE_STD    0
 #define MODE_SCI    1
 #define MODE_CONV   2
 
 /* Farbwahl */
+/* Farbwahl der Menuegruppe: 0 = 16 Farben (Index),
+ * 1 = Echtfarben (RGB). sRgb ist die laufende Kopie davon.
+ */
 #define COL_16      0
 #define COL_RGB     1
 
 /* Tastencodes (wie tools/gen_data.py) */
+/* Tastencodes: 0 bis 9 sind die Ziffern selbst, ab 10 folgen
+ * Sondertasten. Derselbe Code verbindet Layout (rdata.goh),
+ * Beschriftung (lblTab), Tastaturtabelle und RunKey. K_COUNT
+ * ist die Anzahl gueltiger Codes, K_NONE heisst keine Taste.
+ */
 #define K_COMMA 10
 #define K_ADD   11
 #define K_SUB   12
@@ -97,6 +130,9 @@
 #define K_NONE  0xff
 
 /* Tastenarten */
+/* Tastenarten nur fuer die Farbe: Ziffer, Funktion (AC, %, +/-),
+ * Rechenzeichen (orange), wissenschaftlich, klein (Pfeile).
+ */
 #define ST_NUM   0
 #define ST_FN    1
 #define ST_OP    2
@@ -104,6 +140,9 @@
 #define ST_SMALL 4
 
 /* logische Farben */
+/* Logische Farben als Index in colTab: Hintergrund, Tasten-
+ * arten, Schrift, gedrueckte Varianten, Nebentext, Rahmen.
+ */
 #define CL_BG    0
 #define CL_NUM   1
 #define CL_FN    2
@@ -118,6 +157,10 @@
 #define CL_FRAME 11
 
 /* Rechenarten auf dem Operatorstapel */
+/* Rechenarten auf dem Operatorstapel. Die Reihenfolge traegt
+ * die Rangfolge in Prec: +,- < *,/ < Potenz/Wurzel/Log.
+ * OP_PAREN ist kein Rechenzeichen, sondern eine Klammermarke.
+ */
 #define OP_ADD   1
 #define OP_SUB   2
 #define OP_MUL   3
@@ -128,35 +171,63 @@
 #define OP_LOGY  8      /* log zur Basis y */
 #define OP_PAREN 0x80
 
+/* Grenzen: 7 Verlaufsergebnisse, 16 Zahlen und 32 Operatoren
+ * auf den Stapeln (Klammern zaehlen mit), 30 Eingabezeichen.
+ */
 #define HIST_MAX 7
 #define NS_MAX   16
 #define OPS_MAX  32
 #define IB_MAX   30
 
 /* Textlage: Oberkante = Mitte - Groesse*TXT_YC/100 */
+/* Textlage: Die Oberkante liegt 58 Prozent der Schriftgroesse
+ * ueber der Tastenmitte; empirisch fuer die Sans-Schrift, die
+ * genaue Herkunft steht nicht im Code.
+ */
 #define TXT_YC   58
 
+/* Eine Taste im Layout: linke obere Ecke x/y, Breite/Hoehe w/h
+ * im 420x280-Feld, Tastencode und Farb-Art. Die Tabellen
+ * layStd/laySci/layConv stehen erzeugt in rdata.goh.
+ */
 typedef struct {
     sword x, y;
     byte  w, h, code, style;
 } KeyDef;
 
 /* Gleitkommazahl im Format von FloatNum (80 Bit, 64-Bit-Mantisse) */
+/* FN ist die gespeicherte Zahl: 4 Mantissenwoerter plus
+ * Exponent/Vorzeichen in ex. Alle Rechenfunktionen nehmen
+ * FN-Zeiger; r darf dabei oft derselbe Speicher wie a sein.
+ */
 typedef struct {
     word m[4];          /* m[3] = hoechstes Wort, Bit 15 = ganzzahliges Bit */
     word ex;            /* Bit 15 Vorzeichen, Rest Exponent (Bias 16383) */
 } FN;
 
+/* FN-Format wie FloatNum: Wert = Mantisse (1,xxx) mal 2^e,
+ * e = Exponent minus 16383, hoechstes Bit von ex ist das
+ * Vorzeichen. Null hat Exponent 0. Siehe auch WN unten.
+ */
 #define FN_BIAS     16383
 #define FN_SIGN     0x8000
 #define FN_EXPMASK  0x7fff
 
+/* Erzeugt von tools/gen_data.py: Konstantentexte, Einheiten-
+ * faktoren, Kategorietabelle und die drei Tastenlayouts.
+ */
 @include "rdata.goh"
 
 /***********************************************************************
  *              Klassen
  ***********************************************************************/
 
+/* Drei eigene Klassen: RProcess fuer Start/Ende der Anwendung,
+ * RContent als Inhalt, der Tastatur weiterreicht, und RCalc als
+ * sichtbares Rechnerfeld. @message meldet eigene Nachrichten an:
+ * Ansicht/Farben kommen von ItemGroups, Kopieren/Loeschen aus
+ * dem Bearbeiten-Menue, MSG_RCALC_KEY von der Tastatur.
+ */
 @class RProcessClass, GenProcessClass;
 @endc;
 
@@ -171,6 +242,9 @@ typedef struct {
     @message void MSG_RCALC_KEY(word character, word flags, word state);
 @endc;
 
+/* Vorwaertsdeklarationen, damit @object-Verweise die Klassen
+ * kennen. neverSaved: Der Prozesszustand wird nicht gespeichert.
+ */
 @classdecl RProcessClass, neverSaved;
 @classdecl RContentClass;
 @classdecl RCalcClass;
@@ -179,8 +253,17 @@ typedef struct {
  *              Programmsymbol, Texte
  ***********************************************************************/
 
+/* Ressourcen sind getrennte, verschiebbare Bloecke in der .geo-
+ * Datei. AppResource enthaelt Anwendung und Text-Symbol,
+ * ICONRESOURCE die Symbole, StringsUI alle sichtbaren Texte,
+ * Interface Menues/Fenster und Content das Rechnerfeld.
+ */
 @start AppResource;
 
+/* Anwendungsobjekt: Symbole fuer GeoManager, Hauptfenster als
+ * Kind, Anmeldung fuer Fensterliste und Hilfedatei. GI_comp
+ * nennt die Kindobjekte, gcnList die Benachrichtigungsliste.
+ */
 @object GenApplicationClass RApp = {
     GI_visMoniker = list { @RTextMoniker, @RLargeIconMoniker,
                            @RSmallIconMoniker, @RTinyIconMoniker,
@@ -194,11 +277,18 @@ typedef struct {
 
 @end AppResource;
 
+/* Symbol- und Logo-Daten aus erzeugten .goh-Dateien; data
+ * bedeutet reine Datenressource ohne eigenen Code.
+ */
 @start ICONRESOURCE, data;
 @include "ricon.goh"
 @include "rlogo.goh"
 @end ICONRESOURCE;
 
+/* Texte als @chunk in einer Datenressource: uebersetzbar im
+ * ResEdit und per STR(@Name) lesbar. Die Kategorie- und
+ * Einheitennamen kommen aus rstrings.goh (a|b|c-Format).
+ */
 @start StringsUI, data;
 
 /* Alle sichtbaren Texte - im ResEdit uebersetzbar. */
@@ -223,6 +313,10 @@ typedef struct {
 
 @start Interface;
 
+/* Hauptfenster: Menues, Ansicht und Info-Dialog als Kinder.
+ * Feste Groesse, nicht maximierbar, zentriert; Hilfe-Kontext
+ * TOC ist die Uebersicht der Hilfedatei.
+ */
 @object GenPrimaryClass RPrimary = {
     GI_comp = @RFileMenu, @REditMenu, @RViewMenu, @RView, @RAboutDialog;
     HINT_SIZE_WINDOW_AS_DESIRED;
@@ -234,12 +328,19 @@ typedef struct {
 
 /* ---------- Bearbeiten ---------- */
 
+/* Bearbeiten-Menue als Popup. Der Buchstabe vor dem Text ist
+ * der Menuekuerzel-Buchstabe (unterstrichen angezeigt).
+ */
 @object GenInteractionClass REditMenu = {
     GI_visMoniker = 'B', "Bearbeiten";
     GI_comp = @RCopyTrigger, @RClearTrigger;
     GII_visibility = GIV_POPUP;
 }
 
+/* Menuepunkt Kopieren: Strg+C, Ziel RCalc, Aktion ist die
+ * Nachricht MSG_RCALC_COPY. GTI_destination/actionMsg sagen
+ * der UI, wohin die Nachricht beim Anklicken geht.
+ */
 @object GenTriggerClass RCopyTrigger = {
     GI_visMoniker = 'K', "Kopieren";
     GI_kbdAccelerator = control 'c';
@@ -247,6 +348,9 @@ typedef struct {
     GTI_actionMsg = MSG_RCALC_COPY;
 }
 
+/* Menuepunkt Alles loeschen sendet MSG_RCALC_CLEAR an RCalc.
+ * Das \x9a im Text ist das oe im GEOS-Zeichensatz.
+ */
 @object GenTriggerClass RClearTrigger = {
     GI_visMoniker = 'A', "Alles l\x9aschen";
     GTI_destination = @RCalc;
@@ -255,12 +359,19 @@ typedef struct {
 
 /* ---------- Ansicht ---------- */
 
+/* Ansicht-Menue: enthaelt die Auswahlgruppen fuer Ansicht
+ * und Farben als Unterobjekte.
+ */
 @object GenInteractionClass RViewMenu = {
     GI_visMoniker = 'A', "Ansicht";
     GI_comp = @RModeList, @RColorGroup;
     GII_visibility = GIV_POPUP;
 }
 
+/* Auswahlgruppe Ansicht: genau ein Eintrag ist gewaehlt, die
+ * Kennung (MODE_...) geht als selection mit MSG_RCALC_SET_MODE
+ * an RCalc. Voreinstellung ist Standard.
+ */
 @object GenItemGroupClass RModeList = {
     GI_comp = @RModeStd, @RModeSci, @RModeConv;
     GIGI_selection = MODE_STD;
@@ -280,10 +391,16 @@ typedef struct {
     GII_identifier = MODE_CONV;
 }
 
+/* Untergruppe im Ansicht-Menue, nur zur Gliederung der
+ * Farb-Auswahl; selbst kein anklickbarer Menuepunkt.
+ */
 @object GenInteractionClass RColorGroup = {
     GI_comp = @RColorList;
     GII_visibility = GIV_SUB_GROUP;
 }
+/* Farb-Auswahl wie die Ansicht: Kennung COL_16/COL_RGB geht
+ * mit MSG_RCALC_SET_COLORS an RCalc, Voreinstellung RGB.
+ */
 @object GenItemGroupClass RColorList = {
     GI_comp = @RCol16, @RColRGB;
     GIGI_selection = COL_RGB;
@@ -301,12 +418,18 @@ typedef struct {
 
 /* ---------- Datei (Beenden fuegt die UI selbst an) ---------- */
 
+/* Datei-Menue: Beenden ergaenzt die UI selbst, hier steht nur
+ * der Info-Punkt. GIGT_FILE_MENU meldet die Sonderrolle an.
+ */
 @object GenInteractionClass RFileMenu = {
     GI_comp = @RInfoTrigger;
     GII_visibility = GIV_POPUP;
     ATTR_GEN_INTERACTION_GROUP_TYPE = (GIGT_FILE_MENU);
 }
 
+/* Info-Punkt oeffnet den Dialog: MSG_GEN_INTERACTION_INITIATE
+ * an RAboutDialog, HINT_TRIGGER_BRINGS_UP_WINDOW fuer die UI.
+ */
 @object GenTriggerClass RInfoTrigger = {
     /* \237 = ue; oktal, weil goc nach \x9f auch das b als Hex-Ziffer liest */
     GI_visMoniker = 'I', "Info \237ber Rechner";
@@ -316,6 +439,10 @@ typedef struct {
 }
 
 /* Info-Fenster wie bei GeoMoorhuhn lite */
+/* Info-Dialog: modal, nur ueber den Menuepunkt zu oeffnen,
+ * Kinder zentriert. Die Glyph-Objekte sind reine Text-/
+ * Logo-Zeilen, RAboutOK schliesst ihn als Standardaktion.
+ */
 @object GenInteractionClass RAboutDialog = {
     GI_visMoniker = "Info \237ber Rechner";
     GI_comp = @RAboutLine1, @RAboutLine2, @RAboutLogoGlyph,
@@ -338,6 +465,11 @@ typedef struct {
 
 /* ---------- Rechnerfeld: feste Groesse 420 x 280 ---------- */
 
+/* Ansicht auf den Inhalt: feste Groesse VIEW_W x VIEW_H,
+ * nicht groesser/kleiner als der Inhalt, schwarz gefuellt.
+ * GVA_FOCUSABLE plus Default-Fokus/-Ziel: Tastatur geht an
+ * diese Ansicht und von dort an RContent/RCalc.
+ */
 @object GenViewClass RView = {
     GVI_content = @RContent;
     GVI_attrs = @default | GVA_FOCUSABLE;
@@ -355,10 +487,16 @@ typedef struct {
 
 @start Content;
 
+/* Inhalt der Ansicht mit RCalc als einzigem Kind; RContent
+ * faengt Tastatur-Nachrichten ab (siehe MSG_META_KBD_CHAR).
+ */
 @object RContentClass RContent = {
     VCI_comp = @RCalc;
 }
 
+/* Das Rechnerfeld selbst: keine Instanzdaten, der gesamte
+ * Zustand steht in den static-Variablen weiter unten.
+ */
 @object RCalcClass RCalc = {
 }
 
@@ -368,48 +506,95 @@ typedef struct {
  *              Zustand
  ***********************************************************************/
 
+/* Globaler Zustand, von Rechenlogik und Zeichnen gemeinsam
+ * genutzt. sMode Ansicht, sEnt Zahl wird gerade getippt,
+ * sAop zuletzt Rechenzeichen (Anzeige zeigt linken Wert),
+ * sEst Fehleranzeige, s2nd zweite Tastenbelegung.
+ */
 static byte    sMode = MODE_STD;
 static byte    sEnt;            /* 1 = Zahl wird eingegeben */
 static byte    sAop;            /* 1 = zuletzt Rechenzeichen gedrueckt */
 static byte    sEst;            /* 1 = Fehler wird angezeigt */
 static byte    s2nd;
+/* sRgb Echtfarben an/aus, sDeg Grad (1) oder Bogenmass (0),
+ * sPend wartendes Rechenzeichen fuer die invertierte Taste,
+ * sLop letzte Rechenart fuer wiederholtes Gleich.
+ */
 static byte    sRgb = 1;        /* Echtfarben */
 static byte    sDeg = 1;        /* 1 = Grad, 0 = Bogenmass */
 static byte    sPend;           /* Tastencode des wartenden Rechenzeichens */
 static byte    sLop;            /* letzte Rechenart fuer wiederholtes = */
+/* Umrechnen: Kategorie sCat, Ausgangs-/Zieleinheit sUf/sUt
+ * als Index in der Kategorie. Start: Laenge, Meter -> Fuss.
+ * sHn zaehlt Verlaufseintraege, sPress die gedrueckte Taste.
+ */
 static byte    sCat;
 static byte    sUf = 2;         /* Meter */
 static byte    sUt = 5;         /* Fuss */
 static byte    sHn;             /* Eintraege im Verlauf */
 static byte    sPress = K_NONE; /* gerade gedrueckte Taste */
+/* calcErr: Das Rechenwerk meldet hier Fehler (statt Rueckgabe-
+ * werten); DoKey prueft es nach jeder Taste. needFull bittet
+ * um komplettes Neuzeichnen (2nd, Rad/Grad aendern Beschriftung).
+ */
 static Boolean calcErr;
 static Boolean needFull;
 
+/* Eingabetext ib mit Laenge ibl, z. B. -12,5e3. X ist der
+ * aktuelle Wert, MEM der Speicher (mc/m+/m-/mr), LASTB der
+ * rechte Wert fuer wiederholtes =, CONVR das Umrechen-Ergebnis.
+ */
 static char    ib[IB_MAX + 2];  /* Eingabetext */
 static byte    ibl;
 static FN      X, MEM, LASTB, CONVR;
+/* Zahlenstapel ns/nsp und Operatorstapel ops/osp fuer Punkt
+ * vor Strich und Klammern; hist ist der Verlauf, neuester
+ * zuerst. Geschrieben von BinOp/KEq/KRp, gelesen beim Zeichnen.
+ */
 static FN      ns[NS_MAX];
 static word    nsp;
 static byte    ops[OPS_MAX];
 static word    osp;
 static FN      hist[HIST_MAX];
 
+/* Konstanten aus rdata.goh (pi, e, ln2-Teile, Stirling u. a.),
+ * beim Start aus Text geparst. fOne..f3 haeufige kleine Werte,
+ * fPio2hi der hohe Teil von pi/2, p10[k] = 10^(2^k).
+ */
 static FN      konst[NUM_CONSTS];
 static FN      fOne, fTwo, fHalf, fTen, f90, f100, f3, fPio2hi;
 static FN      p10[13];         /* 10^(2^k) */
 
+/* Verweise auf die Kategorie-Text-Chunks, dstr/dlen der fertige
+ * Anzeigetext. optr ist ein Objektverweis in einer Ressource.
+ */
 static optr    catChunk[NUM_CATS];
 static char    dstr[64];        /* Anzeigetext */
 static word    dlen;
 
+/* curGs: aktueller Grafikzustand (GState) beim Zeichnen,
+ * entweder von MSG_VIS_DRAW geliehen oder selbst erzeugt.
+ * orgX/orgY: Lage des Felds im Inhalt fuer Direktzeichnen.
+ */
 static GStateHandle curGs;
 static sword   orgX, orgY;      /* Lage des Rechnerfelds im Inhalt */
 
+/* STR loest einen Chunk-Verweis in einen Zeiger auf. Sicher,
+ * weil die StringsUI-Ressource beim Start festgehalten wird
+ * (MemLock in MSG_GEN_PROCESS_OPEN_APPLICATION).
+ */
 #define STR(o)  ((char *) LMemDeref(o))
 
+/* InitCatChunks fuellt catChunk mit den Kategorie-Chunks;
+ * erzeugt, weil die @chunk-Namen nur hier bekannt sind.
+ */
 @include "rcats.goh"
 
 /* Rechenwerk und Zeichnen in einer verschiebbaren Code-Ressource */
+/* Code-Segmente: Rechenwerk, Funktionen, Logik und Zeichnen
+ * liegen in eigenen, verschiebbaren Ressourcen. Deshalb keine
+ * Funktionszeiger auf diese Funktionen (siehe UnApply).
+ */
 #pragma code_seg("CalcCode")
 
 /***********************************************************************
@@ -418,6 +603,9 @@ static sword   orgX, orgY;      /* Lage des Rechnerfelds im Inhalt */
  *              Zahlformat wie FloatNum: 64-Bit-Mantisse, 15-Bit-Exponent.
  ***********************************************************************/
 
+/* Prueft, ob a Null ist. Eingabe a, keine Aenderung.
+ * Rueckgabe TRUE bei Exponent 0 oder leerer Mantisse.
+ */
 static Boolean
 FIsZero(const FN *a)
 {
@@ -425,12 +613,16 @@ FIsZero(const FN *a)
            (a->m[0] | a->m[1] | a->m[2] | a->m[3]) == 0;
 }
 
+/* Prueft echtes negatives Vorzeichen (Null zaehlt nicht).
+ * Rueckgabe TRUE nur bei gesetztem Vorzeichen und Wert <> 0.
+ */
 static Boolean
 FIsNeg(const FN *a)
 {
     return (a->ex & FN_SIGN) && !FIsZero(a);
 }
 
+/* Setzt r auf die kanonische Null (Mantisse/Exponent 0). */
 static void
 FZero(FN *r)
 {
@@ -438,6 +630,9 @@ FZero(FN *r)
     r->ex = 0;
 }
 
+/* Meldet einen Rechenfehler: calcErr setzen, r wird 0.
+ * DoKey macht daraus spaeter die Fehleranzeige.
+ */
 static void
 FErr(FN *r)
 {
@@ -446,18 +641,26 @@ FErr(FN *r)
 }
 
 /* Arbeitszahl: w[4] oberstes Wort (Bit 15 = 2^e), w[0] Schutzwort */
+/* Arbeitszahl WN fuer Addieren/Runden: 80-Bit-Mantisse mit
+ * Schutzwort w[0] unten, Exponent e ohne Bias, Vorzeichen s.
+ * w[4] ist das oberste Wort, sein Bit 15 bedeutet 2^e.
+ */
 typedef struct {
     word  w[5];
     sword e;
     byte  s;
 } WN;
 
+/* Prueft, ob die Arbeitszahl leer ist. Rueckgabe Boolean. */
 static Boolean
 WIsZero(const WN *a)
 {
     return (a->w[0] | a->w[1] | a->w[2] | a->w[3] | a->w[4]) == 0;
 }
 
+/* FN in Arbeitszahl auspacken: Mantisse um ein Schutzwort
+ * nach oben, Exponent ohne Bias. Null wird sauber genullt.
+ */
 static void
 Unpack(WN *a, const FN *x)
 {
@@ -475,6 +678,10 @@ Unpack(WN *a, const FN *x)
 }
 
 /* um n Bits nach rechts */
+/* Arbeitszahl um n Bits nach rechts schieben (Betrag kleiner,
+ * Exponent bleibt). Erst ganze Woerter, dann Restbits; ab
+ * 80 Bits ist alles weg. Dient dem Angleichen der Exponenten.
+ */
 static void
 WShr(WN *a, word n)
 {
@@ -496,6 +703,9 @@ WShr(WN *a, word n)
     }
 }
 
+/* Normalisieren: Mantisse so weit links schieben, bis Bit 15
+ * von w[4] gesetzt ist, Exponent entsprechend senken.
+ */
 static void
 WNorm(WN *a)
 {
@@ -517,6 +727,10 @@ WNorm(WN *a)
 }
 
 /* runden und speichern; Ueberlauf ist ein Fehler, Unterlauf wird 0 */
+/* Arbeitszahl runden und als FN speichern. Das Schutzwort
+ * entscheidet: ab halber Einheit aufrunden, Uebertrag kann
+ * den Exponenten erhoehen. Ueberlauf ist Fehler, Unterlauf 0.
+ */
 static void
 Pack(FN *r, WN *a)
 {
@@ -535,6 +749,9 @@ Pack(FN *r, WN *a)
             a->e++;
         }
     }
+    /* Grenze 16000 liegt unter dem groessten Exponenten 16383;
+     * darueber Fehler, darunter -16000 still auf 0 (Unterlauf).
+     */
     if (a->e > 16000) {
         FErr(r);
         return;
@@ -548,6 +765,10 @@ Pack(FN *r, WN *a)
 }
 
 /* Betraege vergleichen (gleicher Exponent) */
+/* Betraege zweier Arbeitszahlen vergleichen, hoechstes Wort
+ * zuerst. Nur bei gleichem Exponenten aussagekraeftig.
+ * Rueckgabe -1, 0 oder 1.
+ */
 static sword
 WCmpMag(const WN *a, const WN *b)
 {
@@ -558,6 +779,9 @@ WCmpMag(const WN *a, const WN *b)
     return 0;
 }
 
+/* Addieren/Subtrahieren in einem: r = x + y, mit negY r = x - y.
+ * Ergebnis in r, Fehler nur ueber Pack/calcErr.
+ */
 static void
 FAddS(FN *r, const FN *x, const FN *y, byte negY)
 {
@@ -570,10 +794,16 @@ FAddS(FN *r, const FN *x, const FN *y, byte negY)
     if (!WIsZero(&b)) b.s ^= negY;
     if (WIsZero(&b)) { Pack(r, &a); return; }
     if (WIsZero(&a)) { Pack(r, &b); return; }
+    /* Groesseren Betrag nach a holen, dann b auf a's Exponenten
+     * schieben; herausfallende Bits landen im Schutzwort.
+     */
     if (a.e < b.e || (a.e == b.e && WCmpMag(&a, &b) < 0)) {
         t = a; a = b; b = t;
     }
     WShr(&b, (word) (a.e - b.e));
+    /* Gleiches Vorzeichen: Woerter mit Uebertrag addieren, ein
+     * Uebertrag oben schiebt alles um 1 Bit und erhoeht e.
+     */
     if (a.s == b.s) {
         c = 0;
         for (i = 0; i < 5; i++) {
@@ -586,6 +816,9 @@ FAddS(FN *r, const FN *x, const FN *y, byte negY)
             a.w[4] |= 0x8000;
             a.e++;
         }
+    /* Verschiedene Vorzeichen: Betragsdifferenz mit Borg-Bit;
+     * das Vorzeichen von a bleibt, Null wird positiv.
+     */
     } else {
         word borrow = 0;
         for (i = 0; i < 5; i++) {
@@ -598,9 +831,14 @@ FAddS(FN *r, const FN *x, const FN *y, byte negY)
     Pack(r, &a);
 }
 
+/* Bequeme Huellen: FAdd addiert, FSub subtrahiert ueber FAddS. */
 static void FAdd(FN *r, const FN *a, const FN *b) { FAddS(r, a, b, 0); }
 static void FSub(FN *r, const FN *a, const FN *b) { FAddS(r, a, b, 1); }
 
+/* Multiplizieren: 64x64-Bit-Produkt Wort fuer Wort in p[8],
+ * obere 5 Woerter (mit Schutzwort) werden die Arbeitszahl.
+ * Exponent addiert sich, Vorzeichen ist XOR der Vorzeichen.
+ */
 static void
 FMul(FN *r, const FN *x, const FN *y)
 {
@@ -625,6 +863,10 @@ FMul(FN *r, const FN *x, const FN *y)
         }
         p[i + 4] = (word) carry;
     }
+    /* Obere Produktwoerter uebernehmen; +1 beim Exponenten, weil
+     * das Produkt zweier 1,xxx-Mantissen bis unter 4 reichen kann
+     * und Pack/WNorm es wieder in [1,2) bringt.
+     */
     for (i = 0; i < 5; i++) a.w[i] = p[i + 3];
     a.e = (sword) (x->ex & FN_EXPMASK) + (sword) (y->ex & FN_EXPMASK)
           - 2 * FN_BIAS + 1;
@@ -632,6 +874,10 @@ FMul(FN *r, const FN *x, const FN *y)
     Pack(r, &a);
 }
 
+/* Dividieren durch schriftliches Verfahren: 80 Quotientenbits,
+ * je Bit Rest mit Teiler vergleichen, ggf. abziehen, Rest
+ * verdoppeln. Durch 0 ist Fehler, 0 durch etwas ist 0.
+ */
 static void
 FDiv(FN *r, const FN *x, const FN *y)
 {
@@ -655,6 +901,9 @@ FDiv(FN *r, const FN *x, const FN *y)
     rem[4] = d[4] = 0;
     for (i = 0; i < 5; i++) q[i] = 0;
     /* Quotientenbit 79 = 2^0 */
+    /* Bit 79 ist das 2^0-Bit des Quotienten; die Schleife erzeugt
+     * alle 80 Bits der Arbeitszahl inklusive Schutzwort.
+     */
     for (bit = 79; bit >= 0; bit--) {
         sword k;
         Boolean ge = TRUE;
@@ -682,6 +931,7 @@ FDiv(FN *r, const FN *x, const FN *y)
     Pack(r, &a);
 }
 
+/* Vorzeichen umkehren: r = -a, Null bleibt Null. */
 static void
 FNeg(FN *r, const FN *a)
 {
@@ -691,6 +941,7 @@ FNeg(FN *r, const FN *a)
     }
 }
 
+/* Betrag bilden: r = |a| durch Loeschen des Vorzeichens. */
 static void
 FAbs(FN *r, const FN *a)
 {
@@ -699,6 +950,9 @@ FAbs(FN *r, const FN *a)
 }
 
 /* a mit b vergleichen: -1, 0, 1 */
+/* Vergleich mit Vorzeichen: erst Null/Vorzeichen, dann
+ * Exponent, dann Mantisse von oben. Rueckgabe -1, 0, 1.
+ */
 static sword
 FCmp(const FN *a, const FN *b)
 {
@@ -725,6 +979,9 @@ FCmp(const FN *a, const FN *b)
 }
 
 /* unverzerrter Zweierexponent (Wert = 1,xxx * 2^e) */
+/* Unverzerrten Zweierexponenten liefern (Wert 1,xxx * 2^e).
+ * Bei Null ist das -16383, Aufrufer pruefen Null gesondert.
+ */
 static sword
 FExp2(const FN *a)
 {
@@ -732,6 +989,9 @@ FExp2(const FN *a)
 }
 
 /* Multiplikation mit 2^n */
+/* r an Ort und Stelle mit 2^n malnehmen: nur Exponent aendern.
+ * Ueberlauf Fehler, Unterlauf 0, Null bleibt Null.
+ */
 static void
 FLdexp(FN *r, sword n)
 {
@@ -749,6 +1009,7 @@ FLdexp(FN *r, sword n)
 
 /* ---------- 64-Bit-Ganzzahlen (4 Woerter, w[0] niedrigstes) ---------- */
 
+/* 64-Bit-Ganzzahl (4 Woerter, w[0] unten) auf Null pruefen. */
 static Boolean
 U64IsZero(const word *w)
 {
@@ -756,6 +1017,9 @@ U64IsZero(const word *w)
 }
 
 /* w = w*10 + d */
+/* w = w*10 + d, fuer das Einlesen von Ziffern. Ueberlauf oben
+ * faellt weg; Aufrufer begrenzen die Ziffernzahl vorher.
+ */
 static void
 U64MulAdd(word *w, word d)
 {
@@ -769,6 +1033,9 @@ U64MulAdd(word *w, word d)
 }
 
 /* w /= 10, Rest zurueck */
+/* w durch 10 teilen, Rest (eine Ziffer) zurueckgeben.
+ * Fuer die Textausgabe von der hoechsten Stelle her.
+ */
 static word
 U64Div10(word *w)
 {
@@ -782,6 +1049,9 @@ U64Div10(word *w)
     return (word) r;
 }
 
+/* 64-Bit-Ganzzahlen vergleichen, hoechstes Wort zuerst.
+ * Rueckgabe -1, 0 oder 1.
+ */
 static sword
 U64Cmp(const word *a, const word *b)
 {
@@ -792,6 +1062,7 @@ U64Cmp(const word *a, const word *b)
     return 0;
 }
 
+/* w = 10^n durch n-mal mal 10; n bleibt klein (Stellenzahl). */
 static void
 U64Pow10(word *w, word n)
 {
@@ -800,6 +1071,9 @@ U64Pow10(word *w, word n)
 }
 
 /* Ganzzahl -> FN (exakt) */
+/* 64-Bit-Ganzzahl exakt als FN: Mantisse linksbuendig machen,
+ * Exponent startet bei 63 (hoechstes Bit) und sinkt mit.
+ */
 static void
 FFromU64(FN *r, const word *w)
 {
@@ -827,6 +1101,7 @@ FFromU64(FN *r, const word *w)
     r->ex = (word) e;
 }
 
+/* Kleine ganze Zahl v (0..65535) als FN nach r. */
 static void
 FFromWord(FN *r, word v)
 {
@@ -835,6 +1110,9 @@ FFromWord(FN *r, word v)
     FFromU64(r, w);
 }
 
+/* Vorzeichenbehaftete 32-Bit-Zahl als FN: Betrag wandeln,
+ * dann ggf. Vorzeichen umkehren.
+ */
 static void
 FFromLong(FN *r, sdword v)
 {
@@ -847,6 +1125,9 @@ FFromLong(FN *r, sdword v)
 }
 
 /* |a| auf eine Ganzzahl runden (halbe weg von 0) -> w; FALSE bei Ueberlauf */
+/* Betrag von a auf ganze Zahl runden (halbe weg von 0) nach w.
+ * FALSE bei Ueberlauf ueber 64 Bit, winzige Werte werden 0.
+ */
 static Boolean
 FToU64Round(const FN *a, word *w)
 {
@@ -859,6 +1140,9 @@ FToU64Round(const FN *a, word *w)
     if (e > 63) return FALSE;
     if (e < -1) return TRUE;
     for (i = 0; i < 4; i++) w[i] = a->m[i];
+    /* Mantisse so schieben, dass das Komma ans Ende faellt; das
+     * zuletzt herausfallende Bit rb entscheidet das Aufrunden.
+     */
     sh = 63 - e;                    /* 0..64 nach rechts */
     while (sh > 0) {
         rb = w[0] & 1;
@@ -877,6 +1161,9 @@ FToU64Round(const FN *a, word *w)
 }
 
 /* auf ganze Zahl runden (halbe weg von 0); FALSE bei |x| >= 2^63 */
+/* Auf ganze Zahl runden (halbe weg von 0). Ab 2^63 ist die
+ * Zahl schon ganzzahlig: r = a, Rueckgabe FALSE als Hinweis.
+ */
 static Boolean
 FRound(FN *r, const FN *a)
 {
@@ -893,6 +1180,9 @@ FRound(FN *r, const FN *a)
 }
 
 /* ganzzahlig? */
+/* Ganzzahlig? Ab 2^63 immer ja, unter 1 nur die Null, sonst
+ * mit gerundetem Wert vergleichen.
+ */
 static Boolean
 FIsInt(const FN *a)
 {
@@ -905,6 +1195,9 @@ FIsInt(const FN *a)
 }
 
 /* abgeschnitten nach long; FALSE bei |x| >= 2^31 */
+/* Abgeschnitten nach 32-Bit-long in v. FALSE ab 2^31,
+ * Betraege unter 1 werden 0. Vorzeichen wird uebernommen.
+ */
 static Boolean
 FToLong(const FN *a, sdword *v)
 {
@@ -931,6 +1224,10 @@ FToLong(const FN *a, sdword *v)
 }
 
 /* Multiplikation mit 10^n */
+/* r mit 10^n malnehmen. p10[k] = 10^(2^k) wird binaer zu
+ * 10^|n| zusammengesetzt; positives n multipliziert,
+ * negatives dividiert. Zu grosses n ist ein Fehler.
+ */
 static void
 FScale10(FN *r, sword n)
 {
@@ -940,6 +1237,9 @@ FScale10(FN *r, sword n)
 
     if (n == 0 || FIsZero(r)) return;
     u = (n < 0) ? (word) (-n) : (word) n;
+    /* 13 Faktoren reichen bis 10^8191; bleibt danach u uebrig,
+     * ist der Exponent jenseits des Zahlenbereichs.
+     */
     for (k = 0; k < 13 && u; k++, u >>= 1) {
         if (u & 1) {
             if (first) {
@@ -962,6 +1262,9 @@ FScale10(FN *r, sword n)
 }
 
 /* Text -> Zahl. Erlaubt: -, Ziffern, ',' oder '.', 'e' mit Vorzeichen. */
+/* Text in Zahl wandeln: Vorzeichen, Ziffern, Komma/Punkt,
+ * e-Exponent. Ergebnis in r; benutzt Eingabe und Konstanten.
+ */
 static void
 FParse(FN *r, const char *s, word len)
 {
@@ -974,6 +1277,10 @@ FParse(FN *r, const char *s, word len)
     for (; i < len; i++) {
         char c = s[i];
         if (c >= '0' && c <= '9') {
+            /* Hoechstens 19 Ziffern in die 64-Bit-Mantisse; weitere Stellen
+             * vor dem Komma erhoehen nur den Zehnerexponenten sc, nach
+             * dem Komma fallen sie weg. sc zaehlt die Nachkommastellen.
+             */
             if (nd < 19) {
                 if (nd || c != '0') {
                     U64MulAdd(w, c - '0');
@@ -985,6 +1292,9 @@ FParse(FN *r, const char *s, word len)
             }
         } else if (c == ',' || c == '.') {
             frac = TRUE;
+        /* e-Teil lesen: Vorzeichen und bis 10000 begrenzter Exponent,
+         * danach ist der Text zu Ende.
+         */
         } else if (c == 'e' || c == 'E') {
             i++;
             if (i < len && s[i] == '-') { eneg = TRUE; i++; }
@@ -1003,17 +1313,26 @@ FParse(FN *r, const char *s, word len)
     if (neg) FNeg(r, r);
 }
 
+/* Konstante Nummer i (C_... aus rdata.goh) nach r kopieren. */
 static void
 FConst(FN *r, word i)
 {
     *r = konst[i];
 }
 
+/* Ab hier die wissenschaftlichen Funktionen in eigener Code-
+ * Ressource. Gemeinsam: Ergebnis nach r, Fehler ueber calcErr,
+ * Reihen brechen ab, wenn ein Glied 68 Bits unter der Summe
+ * liegt (kleiner als die 64-Bit-Mantisse plus Reserve).
+ */
 #pragma code_seg("FuncCode")
 
 /* ---------- Funktionen ---------- */
 
 /* Reihe s + s^3/3 + s^5/5 + ... (|s| klein) */
+/* Reihe atanh(x) = x + x^3/3 + x^5/5 ... fuer kleines x.
+ * Grundbaustein fuer ln und die Hyperbel-Umkehrungen.
+ */
 static void
 SerAtanh(FN *r, const FN *x)
 {
@@ -1033,6 +1352,9 @@ SerAtanh(FN *r, const FN *x)
 }
 
 /* Wurzel: Newton-Verfahren (wie fmath.inc) */
+/* Quadratwurzel per Newton: y = (a/y + y)/2, 7 Runden ab
+ * halbem Exponenten als Start. Negativ ist Fehler, 0 bleibt 0.
+ */
 static void
 FSqrt(FN *r, const FN *a)
 {
@@ -1055,9 +1377,16 @@ FSqrt(FN *r, const FN *a)
     *r = y;
 }
 
+/* fLn2hi: hoher Teil von ln 2 (siehe InitCalc), f11000 die
+ * Schranke fuer e^x: darueber laeuft das Ergebnis ueber bzw.
+ * unter, weil 11000/ln2 etwa der groesste Exponent ist.
+ */
 static FN fLn2hi, f11000;
 
 /* e^x: x = k ln2 + r, Reihe fuer e^r */
+/* e^a: a = k*ln2 + Rest, Reihe fuer e^Rest, dann mal 2^k.
+ * ln2 in hohem/tiefem Teil, damit der Rest genau bleibt.
+ */
 static void
 FExpF(FN *r, const FN *a)
 {
@@ -1071,6 +1400,9 @@ FExpF(FN *r, const FN *a)
         if (FIsNeg(a)) FZero(r); else FErr(r);
         return;
     }
+    /* k = gerundet a/ln2 bestimmen, Rest a - k*ln2 in zwei
+     * Schritten abziehen; der Rest ist dann betragsmaessig klein.
+     */
     FMul(&n, a, &konst[C_INVLN2]);
     FRound(&n, &n);
     FToLong(&n, &k);
@@ -1092,6 +1424,9 @@ FExpF(FN *r, const FN *a)
 }
 
 /* ln x = 2 atanh((f-1)/(f+1)) + k ln2, f in [0,71; 1,41] */
+/* Natuerlicher Logarithmus: a = f * 2^k mit f nahe 1,
+ * ln a = 2*atanh((f-1)/(f+1)) + k*ln2. a <= 0 ist Fehler.
+ */
 static void
 FLn(FN *r, const FN *a)
 {
@@ -1102,6 +1437,9 @@ FLn(FN *r, const FN *a)
     if (FCmp(a, &fOne) == 0) { FZero(r); return; }
     f = *a;
     k = FExp2(a);
+    /* Exponent abtrennen: f in [1,2), ueber Wurzel(2) noch halbieren,
+     * damit (f-1)/(f+1) klein ist und die Reihe schnell endet.
+     */
     f.ex = FN_BIAS;                     /* f in [1, 2) */
     if (FCmp(&f, &konst[C_SQRT2]) > 0) {
         f.ex = FN_BIAS - 1;             /* f in [0,71; 1) */
@@ -1119,12 +1457,18 @@ FLn(FN *r, const FN *a)
     FAdd(r, &t, &u);
 }
 
+/* log10 und log2 ueber ln mal Kehrwert-Konstante; Fehler aus
+ * FLn bleibt in calcErr stehen und r wird von FLn genullt.
+ */
 static void FLog10(FN *r, const FN *a)
 { FLn(r, a); FMul(r, r, &konst[C_INVLN10]); }
 static void FLog2(FN *r, const FN *a)
 { FLn(r, a); FMul(r, r, &konst[C_INVLN2]); }
 
 /* log_b(a) */
+/* Logarithmus von a zur Basis b als ln a / ln b. Fehler in
+ * einem der beiden ln macht das Ergebnis 0 plus calcErr.
+ */
 static void
 FLogY(FN *r, const FN *a, const FN *b)
 {
@@ -1136,6 +1480,10 @@ FLogY(FN *r, const FN *a, const FN *b)
 }
 
 /* sin (cosine = FALSE) bzw. cos; Gradmass nach sDeg */
+/* Sinus oder Kosinus in einem: Winkel auf einen Quadranten
+ * reduzieren (n mal 90 Grad bzw. pi/2), Reihe fuer den Rest,
+ * Quadrant k entscheidet sin/cos-Reihe und Vorzeichen.
+ */
 static void
 FSinCos(FN *r, const FN *a, Boolean cosine, Boolean deg)
 {
@@ -1143,6 +1491,10 @@ FSinCos(FN *r, const FN *a, Boolean cosine, Boolean deg)
     sdword k;
 
     x = *a;
+    /* Grad: Vielfache von 90 Grad abziehen, Rest in Bogenmass.
+     * Bogenmass: Vielfache von pi/2 abziehen, pi/2 in hohem und
+     * tiefem Teil fuer genaue Reduktion grosser Winkel.
+     */
     if (deg) {
         FDiv(&n, &x, &f90);
         FRound(&n, &n);
@@ -1162,9 +1514,15 @@ FSinCos(FN *r, const FN *a, Boolean cosine, Boolean deg)
         return;
     }
     /* Rest nur noch Rundungsfehler: genau 0 (sin pi = 0) */
+    /* Rest winzig gegenueber a: nur Rundungsfehler, als genau 0
+     * nehmen, damit z. B. sin(pi) exakt 0 anzeigt.
+     */
     if (k != 0 && !FIsZero(&x) && FExp2(a) - FExp2(&x) >= 58) {
         FZero(&x);
     }
+    /* Kosinus ist um einen Quadranten verschoben. Ungerades k:
+     * Kosinus-Reihe ab 1, gerades k: Sinus-Reihe ab Rest x.
+     */
     k += cosine ? 1 : 0;
     {
         /* Reihe: sin r = r - r^3/3! + ..., cos r = 1 - r^2/2! + ... */
@@ -1192,12 +1550,15 @@ FSinCos(FN *r, const FN *a, Boolean cosine, Boolean deg)
         }
         *r = sum;
     }
+    /* Bit 1 von k heisst zweite Haelfte des Kreises: Vorzeichen um. */
     if (k & 2) FNeg(r, r);
 }
 
+/* FSin/FCos waehlen Funktion und aktuelles Winkelmass sDeg. */
 static void FSin(FN *r, const FN *a) { FSinCos(r, a, FALSE, sDeg); }
 static void FCos(FN *r, const FN *a) { FSinCos(r, a, TRUE, sDeg); }
 
+/* Tangens als sin/cos; cos = 0 ist Fehler (Polstelle). */
 static void
 FTan(FN *r, const FN *a)
 {
@@ -1210,6 +1571,9 @@ FTan(FN *r, const FN *a)
 }
 
 /* Bogenmass -> Anzeige */
+/* Ergebnis aus Bogenmass in die Anzeige-Einheit bringen:
+ * bei Gradmass r an Ort und Stelle mal 180/pi.
+ */
 static void
 RadOut(FN *r)
 {
@@ -1217,6 +1581,10 @@ RadOut(FN *r)
 }
 
 /* atan im Bogenmass (wie fatan_rad) */
+/* Arkustangens im Bogenmass per Reihe, vorher verkleinert:
+ * ueber 1 Kehrwert (pi/2 - atan), ueber tan(15 Grad) um
+ * pi/6 verschoben, damit die Reihe schnell konvergiert.
+ */
 static void
 AtanRad(FN *r, const FN *a)
 {
@@ -1256,6 +1624,9 @@ AtanRad(FN *r, const FN *a)
 }
 
 /* asin im Bogenmass: atan(x / sqrt((1-x)(1+x))) */
+/* Arkussinus im Bogenmass als atan(x/Wurzel(1-x^2)).
+ * Betrag ueber 1 Fehler, genau 1 ergibt pi/2 mit Vorzeichen.
+ */
 static void
 AsinRad(FN *r, const FN *a)
 {
@@ -1275,6 +1646,7 @@ AsinRad(FN *r, const FN *a)
     AtanRad(r, &t);
 }
 
+/* Arkustangens in Anzeige-Einheit (Grad oder Bogenmass). */
 static void
 FAtan(FN *r, const FN *a)
 {
@@ -1282,6 +1654,7 @@ FAtan(FN *r, const FN *a)
     RadOut(r);
 }
 
+/* Arkussinus in Anzeige-Einheit. */
 static void
 FAsin(FN *r, const FN *a)
 {
@@ -1289,6 +1662,7 @@ FAsin(FN *r, const FN *a)
     RadOut(r);
 }
 
+/* Arkuskosinus als pi/2 - asin, dann Anzeige-Einheit. */
 static void
 FAcos(FN *r, const FN *a)
 {
@@ -1300,6 +1674,9 @@ FAcos(FN *r, const FN *a)
 }
 
 /* |x| < 0,5? */
+/* Betrag unter 0,5? Dann lohnen Reihen statt e^x-Formeln,
+ * weil sich dort fast gleiche Zahlen subtrahieren wuerden.
+ */
 static Boolean
 FSmall(const FN *a)
 {
@@ -1307,6 +1684,7 @@ FSmall(const FN *a)
 }
 
 /* Reihe fuer kleine x: sinh x = x + x^3/3! + x^5/5! + ... */
+/* sinh-Reihe x + x^3/3! + ... fuer kleine x. */
 static void
 FSinhSeries(FN *r, const FN *x)
 {
@@ -1326,6 +1704,7 @@ FSinhSeries(FN *r, const FN *x)
 }
 
 /* Reihe fuer kleine t: atanh t = t + t^3/3 + t^5/5 + ... */
+/* atanh-Reihe t + t^3/3 + ... fuer kleine t. */
 static void
 FAtanhSeries(FN *r, const FN *t)
 {
@@ -1344,6 +1723,7 @@ FAtanhSeries(FN *r, const FN *t)
     *r = sum;
 }
 
+/* sinh: klein per Reihe, sonst (e^a - e^-a)/2. */
 static void
 FSinh(FN *r, const FN *a)
 {
@@ -1356,6 +1736,7 @@ FSinh(FN *r, const FN *a)
     FMul(r, r, &fHalf);
 }
 
+/* cosh als (e^|a| + e^-|a|)/2; gerade Funktion, Betrag reicht. */
 static void
 FCosh(FN *r, const FN *a)
 {
@@ -1368,6 +1749,9 @@ FCosh(FN *r, const FN *a)
     FMul(r, r, &fHalf);
 }
 
+/* tanh als sinh/cosh; ab |a| > 64 ist das Ergebnis in dieser
+ * Genauigkeit genau +1 oder -1.
+ */
 static void
 FTanh(FN *r, const FN *a)
 {
@@ -1384,6 +1768,9 @@ FTanh(FN *r, const FN *a)
     FDiv(r, &s, &c);
 }
 
+/* arsinh: ln(|a| + Wurzel(a^2+1)) mit Vorzeichen; klein ueber
+ * atanh(a/Wurzel(1+a^2)), um Ausloeschung zu vermeiden.
+ */
 static void
 FAsinh(FN *r, const FN *a)
 {
@@ -1404,6 +1791,7 @@ FAsinh(FN *r, const FN *a)
     if (FIsNeg(a)) FNeg(r, r);
 }
 
+/* arcosh als ln(a + Wurzel(a^2-1)); a unter 1 ist Fehler. */
 static void
 FAcosh(FN *r, const FN *a)
 {
@@ -1416,6 +1804,9 @@ FAcosh(FN *r, const FN *a)
     FLn(r, &u);
 }
 
+/* artanh: klein per Reihe, sonst ln((1+a)/(1-a))/2.
+ * Betrag ab 1 ist Fehler.
+ */
 static void
 FAtanh(FN *r, const FN *a)
 {
@@ -1431,6 +1822,10 @@ FAtanh(FN *r, const FN *a)
 }
 
 /* ungerade ganze Zahl (bis auf Rundungsrest)? */
+/* Fast ungerade ganze Zahl? Gerundeter Wert ungerade und der
+ * Abstand winzig (ueber 48 Bits kleiner) zaehlt als Treffer;
+ * fuer Wurzeln/Potenzen mit negativer Basis.
+ */
 static Boolean
 FIsOddNear(const FN *a)
 {
@@ -1444,6 +1839,9 @@ FIsOddNear(const FN *a)
 }
 
 /* x^y */
+/* Potenz x^y: ganze Exponenten durch Quadrieren, sonst
+ * e^(y*ln x). Negative Basis nur bei y = 1/ungerade Zahl.
+ */
 static void
 FPow(FN *r, const FN *x, const FN *y)
 {
@@ -1457,6 +1855,9 @@ FPow(FN *r, const FN *x, const FN *y)
         if (FIsNeg(y)) FErr(r); else FZero(r);
         return;
     }
+    /* Ganzzahlexponent betragsmaessig unter 2^20: binaeres
+     * Quadrieren, negativer Exponent am Ende als Kehrwert.
+     */
     if (FIsInt(y) && FToLong(y, &v) && v > -0x100000L && v < 0x100000L) {
         /* Ganzzahlpotenz durch Quadrieren */
         u = (v < 0) ? (dword) (-v) : (dword) v;
@@ -1486,6 +1887,9 @@ FPow(FN *r, const FN *x, const FN *y)
 }
 
 /* y-te Wurzel aus x */
+/* y-te Wurzel aus x als x^(1/y); negativ nur bei ungeradem y,
+ * dann Betrag wurzeln und Vorzeichen wieder anbringen.
+ */
 static void
 FRoot(FN *r, const FN *x, const FN *y)
 {
@@ -1503,6 +1907,10 @@ FRoot(FN *r, const FN *x, const FN *y)
 }
 
 /* Gamma fuer z >= 0,5 (Stirling nach Verschiebung auf z >= 20) */
+/* Gamma fuer z >= 0,5: erst per Gamma(z+1)=z*Gamma(z) auf
+ * z >= 20 schieben (Produkt merken), dann Stirling-Reihe
+ * fuer ln Gamma, e^davon durch das Produkt teilen.
+ */
 static void
 FGammaPos(FN *r, const FN *z)
 {
@@ -1535,6 +1943,9 @@ FGammaPos(FN *r, const FN *z)
     FDiv(r, &lg, &prod);
 }
 
+/* Gamma allgemein: ab 0,5 direkt, darunter Spiegelungsformel
+ * pi/(sin(pi z)*Gamma(1-z)). Pole bei 0,-1,... werden Fehler.
+ */
 static void
 FGamma(FN *r, const FN *z)
 {
@@ -1555,6 +1966,9 @@ FGamma(FN *r, const FN *z)
 }
 
 /* x! */
+/* Fakultaet: ganzzahlig durch Ausmultiplizieren (bis 1754,
+ * darueber Ueberlauf), sonst Gamma(a+1). Negativ ganz Fehler.
+ */
 static void
 FFact(FN *r, const FN *a)
 {
@@ -1576,8 +1990,14 @@ FFact(FN *r, const FN *a)
 }
 
 /* Zufallszahl 0 <= x < 1 (xorshift32) */
+/* Zufalls-Zustand xorshift32; Startwert fest, wird beim Start
+ * mit der Timer-Zaehlung vermischt (InitCalc).
+ */
 static dword seed = 0x2545F491UL;
 
+/* Zufallszahl in [0,1): xorshift-Schritte, 32 Bits als
+ * Ganzzahl mal 2^-32. Ergebnis in r.
+ */
 static void
 FRand(FN *r)
 {
@@ -1596,10 +2016,17 @@ FRand(FN *r)
  *              Zahl -> Text (1.234.567,89 / 6,02e23)
  ***********************************************************************/
 
+/* Zwischenpuffer der Textausgabe: dg Ziffern ohne Komma,
+ * fE Zehnerexponent der ersten Ziffer (Wert d,ddd * 10^fE).
+ */
 static char  dg[24];
 static sword fE;
 
 /* x > 0 auf D Stellen -> dg, fE (Zehnerexponent der ersten Ziffer) */
+/* Positive Zahl x auf D gueltige Ziffern runden: Ziffern nach
+ * dg, Exponent nach fE. Erst Schaetzung aus dem Zweierexponenten
+ * (19728/65536 ist etwa log10(2)), dann korrigieren.
+ */
 static void
 Digits(const FN *x, word D)
 {
@@ -1608,6 +2035,10 @@ Digits(const FN *x, word D)
     word   tries;
 
     fE = (sword) (((sdword) FExp2(x) * 19728L) >> 16);
+    /* Auf D Stellen skalieren und runden; zu gross/klein heisst
+     * Exponent um 1 daneben, also wiederholen. 6 Versuche reichen,
+     * weil die Schaetzung schon fast stimmt.
+     */
     for (tries = 0; tries < 6; tries++) {
         t = *x;
         FScale10(&t, (sword) D - 1 - fE);
@@ -1625,6 +2056,7 @@ Digits(const FN *x, word D)
 }
 
 /* Anzahl Ziffern ohne Nullen am Ende (ab dg+from, hoechstens n) */
+/* Endnullen ab dg+from zaehlen weg: Laenge ohne sie zurueck. */
 static word
 Strip(word from, word n)
 {
@@ -1633,6 +2065,10 @@ Strip(word from, word n)
 }
 
 /* Zahl -> out, D Stellen; Laenge zurueck */
+/* Zahl als deutschen Text nach out schreiben, D Stellen:
+ * 1.234.567,89 oder 6,02e23. Rueckgabe ist die Textlaenge.
+ * Aufrufer geben genug Platz (dstr 64, Verlaufspuffer 48).
+ */
 static word
 FToText(const FN *a, word D, char *out)
 {
@@ -1650,6 +2086,9 @@ FToText(const FN *a, word D, char *out)
     if (FIsNeg(a)) *o++ = '-';
     Digits(&x, D);
     e = fE;
+    /* Kleine Zahl: Festkomma, solange mindestens 3 gueltige
+     * Stellen bleiben (0,000ddd), sonst wissenschaftlich (sci).
+     */
     if (e < 0) {
         /* 0,000ddd: Stellen D+E, mindestens 3 signifikante */
         sword d2 = (sword) D + e;
@@ -1672,6 +2111,9 @@ FToText(const FN *a, word D, char *out)
     }
     if (e >= (sword) D) goto sci;
 fixed:
+    /* Festkomma: ip Ziffern vor dem Komma, Tausenderpunkte alle
+     * 3 Stellen, danach Komma und Stellen ohne Endnullen.
+     */
     ip = (word) e + 1;
     for (i = 0; i < ip; i++) {
         *o++ = dg[i];
@@ -1684,6 +2126,9 @@ fixed:
     }
     *o = 0;
     return (word) (o - out);
+/* Wissenschaftlich: erste Ziffer, Komma, Rest ohne Endnullen,
+ * dann e und Exponent ohne Pluszeichen.
+ */
 sci:
     Digits(&x, D);
     *o++ = dg[0];
@@ -1709,8 +2154,15 @@ sci:
  *              Rechenlogik (wie im GeoWorks-1-Rechner)
  ***********************************************************************/
 
+/* Rechenlogik in eigener Code-Ressource. Zustand: ib/ibl die
+ * getippte Zahl, X der Wert, ns/ops die Stapel, sEnt/sAop
+ * steuern Anzeige und naechste Taste.
+ */
 #pragma code_seg("LogicCode")
 
+/* Stapel leeren und wartendes Rechenzeichen vergessen;
+ * Eingabe und X bleiben (auch nach Fehlern benutzt).
+ */
 static void
 ClearStacks(void)
 {
@@ -1720,6 +2172,9 @@ ClearStacks(void)
     sPend = 0;
 }
 
+/* Alles zuruecksetzen wie AC im zweiten Schritt: Stapel,
+ * Eingabe, Fehler, wiederholtes = und X auf 0. Verlauf bleibt.
+ */
 static void
 ClearAll(void)
 {
@@ -1731,9 +2186,15 @@ ClearAll(void)
     FZero(&X);
 }
 
+/* Stellenzahlen: Eingabe hoechstens 16 (wissenschaftlich)
+ * oder 9 Ziffern, Anzeige 14 bzw. 9 gueltige Stellen.
+ */
 static byte MaxDigits(void)  { return (sMode == MODE_SCI) ? 16 : 9; }
 static word DispDigits(void) { return (sMode == MODE_SCI) ? 14 : 9; }
 
+/* Getippte Zahl abschliessen: ib als Zahl nach X parsen,
+ * sEnt aus. Vor jeder Rechnung/Funktion aufgerufen.
+ */
 static void
 Finalize(void)
 {
@@ -1743,6 +2204,9 @@ Finalize(void)
     }
 }
 
+/* Neue Zahl beginnen, falls keine laeuft; wartendes
+ * Rechenzeichen gilt nicht mehr als gerade gedrueckt.
+ */
 static void
 BeginEntry(void)
 {
@@ -1754,12 +2218,14 @@ BeginEntry(void)
     sPend = 0;
 }
 
+/* Zeichen an die Eingabe haengen, solange Platz ist. */
 static void
 IbAdd(char c)
 {
     if (ibl < IB_MAX) ib[ibl++] = c;
 }
 
+/* Zeichen in der Eingabe suchen, Position oder -1 zurueck. */
 static sword
 IbFind(char c)
 {
@@ -1770,6 +2236,7 @@ IbFind(char c)
     return -1;
 }
 
+/* Zeichen an pos loeschen, Rest nachruecken lassen. */
 static void
 IbDelete(word pos)
 {
@@ -1778,6 +2245,7 @@ IbDelete(word pos)
     ibl--;
 }
 
+/* Zeichen an pos einfuegen (fuer Vorzeichen), Rest schieben. */
 static void
 IbInsert(word pos, char c)
 {
@@ -1788,6 +2256,9 @@ IbInsert(word pos, char c)
     ibl++;
 }
 
+/* Zifferntaste: an Eingabe haengen mit Stellenlimit;
+ * im e-Teil hoechstens 3 Exponentenziffern.
+ */
 static void
 KDigit(byte d)
 {
@@ -1795,6 +2266,9 @@ KDigit(byte d)
     Boolean inE = FALSE;
 
     BeginEntry();
+    /* Vorhandene Ziffern zaehlen: nm vor dem e, ne im Exponenten;
+     * Vorzeichen und Komma zaehlen nicht mit.
+     */
     for (i = 0; i < ibl; i++) {
         if (ib[i] == 'e') inE = TRUE;
         else if (ib[i] >= '0' && ib[i] <= '9') {
@@ -1814,6 +2288,9 @@ KDigit(byte d)
     IbAdd((char) ('0' + d));
 }
 
+/* Kommataste: nur einmal und nicht im Exponenten;
+ * leere Eingabe wird 0, bzw. -0, ergaenzt.
+ */
 static void
 KComma(void)
 {
@@ -1823,6 +2300,9 @@ KComma(void)
     IbAdd(',');
 }
 
+/* EE-Taste: e anhaengen; ohne Eingabe startet sie mit 1e,
+ * damit z. B. EE 6 eine Million ergibt. Nur ein e erlaubt.
+ */
 static void
 KEe(void)
 {
@@ -1835,6 +2315,9 @@ KEe(void)
     IbAdd('e');
 }
 
+/* Ruecktaste: letztes Eingabezeichen weg; leer oder nur
+ * Minus wird wieder 0, ohne Eingabe passiert nichts.
+ */
 static void
 KBs(void)
 {
@@ -1846,6 +2329,10 @@ KBs(void)
     }
 }
 
+/* +/-Taste: Vorzeichen der Eingabe bzw. des Exponenten
+ * umschalten; ohne Eingabe X umkehren, nach Rechenzeichen
+ * eine neue negative Zahl beginnen.
+ */
 static void
 KNeg(void)
 {
@@ -1871,6 +2358,9 @@ KNeg(void)
     else IbInsert(0, '-');
 }
 
+/* AC/C-Taste: waehrend Eingabe nur diese loeschen (C),
+ * sonst alles zuruecksetzen (AC). Beschriftung folgt sEnt.
+ */
 static void
 KAc(void)
 {
@@ -1882,6 +2372,7 @@ KAc(void)
     ClearAll();
 }
 
+/* X auf den Zahlenstapel legen; voll heisst Fehler. */
 static void
 PushX(void)
 {
@@ -1892,12 +2383,16 @@ PushX(void)
     ns[nsp++] = X;
 }
 
+/* Obersten Zahlenwert als X zurueckholen, falls vorhanden. */
 static void
 PopX(void)
 {
     if (nsp) X = ns[--nsp];
 }
 
+/* Rang einer Rechenart: +,- = 1, *,/ = 2, Potenz u. a. = 3.
+ * Die OP_-Nummern sind dafuer passend sortiert.
+ */
 static byte
 Prec(byte op)
 {
@@ -1906,6 +2401,9 @@ Prec(byte op)
     return 3;
 }
 
+/* Zweistellige Rechnung a op b nach r ausfuehren. OP_RPOW
+ * tauscht die Reihenfolge (y^x), Rest ist log zur Basis b.
+ */
 static void
 ApplyOp(byte op, FN *r, const FN *a, const FN *b)
 {
@@ -1922,6 +2420,9 @@ ApplyOp(byte op, FN *r, const FN *a, const FN *b)
 }
 
 /* oberste Rechnung ausfuehren: a op b -> a */
+/* Oberste Rechnung der Stapel ausfuehren: a op b ersetzt a,
+ * b und Operator fallen weg. Zu wenig Werte ist Fehler.
+ */
 static void
 Reduce(void)
 {
@@ -1935,15 +2436,25 @@ Reduce(void)
     nsp--;
 }
 
+/* Rechenzeichen-Taste: Wert auf Stapel, staerkere oder gleich
+ * starke wartende Rechnungen erst ausfuehren (Punkt vor Strich),
+ * dann op merken. key wird die invertiert gezeigte Taste.
+ */
 static void
 BinOp(byte op, byte key)
 {
+    /* Zwei Rechenzeichen hintereinander: Das zweite ersetzt das
+     * erste, statt mit dem angezeigten Wert weiterzurechnen.
+     */
     if (sAop && osp && ops[osp - 1] != OP_PAREN) {
         ops[osp - 1] = op;          /* Rechenzeichen ersetzen */
     } else {
         Finalize();
         PushX();
         if (calcErr) return;
+        /* Wartende Rechnungen mit hoeherem/gleichem Rang abarbeiten;
+         * Rang 3 ist rechtsassoziativ (2^3^2 = 2^(3^2)), Klammer stoppt.
+         */
         while (osp && ops[osp - 1] != OP_PAREN) {
             byte top = Prec(ops[osp - 1]), neu = Prec(op);
             if (top < neu) break;
@@ -1955,6 +2466,9 @@ BinOp(byte op, byte key)
             calcErr = TRUE;
             return;
         }
+        /* Neuen Operator ablegen; X zeigt danach den linken Wert,
+         * bis die naechste Zahl getippt wird (sAop/sPend gesetzt).
+         */
         ops[osp++] = op;
         X = ns[nsp - 1];
     }
@@ -1963,6 +2477,9 @@ BinOp(byte op, byte key)
     sPend = key;
 }
 
+/* X vorne in den Verlauf schieben, aelteste faellt heraus;
+ * sHn waechst bis HIST_MAX.
+ */
 static void
 AddHistory(void)
 {
@@ -1972,6 +2489,10 @@ AddHistory(void)
     if (sHn < HIST_MAX) sHn++;
 }
 
+/* Gleich-Taste: alle wartenden Rechnungen ausfuehren,
+ * Klammern dabei schliessen, Ergebnis in Verlauf. Ohne
+ * wartende Rechnung wiederholt sie die letzte (sLop/LASTB).
+ */
 static void
 KEq(void)
 {
@@ -1980,6 +2501,9 @@ KEq(void)
         /* nochmals =: letzte Rechnung wiederholen */
         if (sLop) ApplyOp(sLop, &X, &X, &LASTB);
     } else {
+        /* Oberste Rechnung fuer wiederholtes = merken: Art und
+         * rechter Wert, bevor die Stapel abgebaut werden.
+         */
         if (ops[osp - 1] != OP_PAREN) {
             sLop = ops[osp - 1];
             LASTB = X;
@@ -1999,6 +2523,9 @@ KEq(void)
     if (!calcErr) AddHistory();
 }
 
+/* Klammer auf: Marke auf den Operatorstapel, Anzeige 0;
+ * die naechste Zahl beginnt den Klammerausdruck.
+ */
 static void
 KLp(void)
 {
@@ -2010,6 +2537,9 @@ KLp(void)
     FZero(&X);
 }
 
+/* Klammer zu: bis zur Klammermarke reduzieren, Ergebnis
+ * wird X. Ohne offene Klammer passiert nichts.
+ */
 static void
 KRp(void)
 {
@@ -2029,6 +2559,9 @@ KRp(void)
     sPend = 0;
 }
 
+/* Prozent: X durch 100; nach + oder - aber Prozent vom
+ * linken Wert, also 200 + 10 % = 220 statt 200,1.
+ */
 static void
 KPct(void)
 {
@@ -2046,6 +2579,9 @@ KPct(void)
 
 /* einstellige Funktionen: ueber eine Nummer statt ueber Funktionszeiger
  * (Zeiger in verschiebbare Code-Ressourcen sind unter GEOS nicht erlaubt) */
+/* Nummern der einstelligen Funktionen fuer UnApply; die
+ * Begruendung steht im vorhandenen Kommentar darueber.
+ */
 #define U_SQ    1
 #define U_CUBE  2
 #define U_INV   3
@@ -2071,6 +2607,9 @@ KPct(void)
 #define U_ACOSH 23
 #define U_ATANH 24
 
+/* Einstellige Funktion Nummer f auf a anwenden, Ergebnis r.
+ * Reine Verzweigung auf die Rechenwerk-Funktionen.
+ */
 static void
 UnApply(byte f, FN *r, const FN *a)
 {
@@ -2103,6 +2642,9 @@ UnApply(byte f, FN *r, const FN *a)
     }
 }
 
+/* Einstellige Funktion auf den aktuellen Wert anwenden:
+ * Eingabe abschliessen, X ersetzen, Rechenzeichen-Anzeige aus.
+ */
 static void
 Unary(byte f)
 {
@@ -2112,6 +2654,9 @@ Unary(byte f)
     sPend = 0;
 }
 
+/* Wert v als neuen aktuellen Wert uebernehmen (pi, e, mr);
+ * Eingabe und wartendes Rechenzeichen enden.
+ */
 static void
 LoadX(const FN *v)
 {
@@ -2123,6 +2668,7 @@ LoadX(const FN *v)
 
 /* ---------- Umrechnen ---------- */
 
+/* Nach Kategoriewechsel erste beiden Einheiten waehlen. */
 static void
 CatReset(void)
 {
@@ -2130,6 +2676,9 @@ CatReset(void)
     sUt = 1;
 }
 
+/* Einheit um d Schritte weiter/zurueck, am Ende der Kategorie
+ * wieder von vorn (Umlauf). u ist sUf oder sUt.
+ */
 static void
 UnitStep(byte *u, sword d)
 {
@@ -2140,6 +2689,9 @@ UnitStep(byte *u, sword d)
     *u = (byte) v;
 }
 
+/* Faktor der Einheit u der aktuellen Kategorie als Zahl:
+ * Text aus unitFactor parsen. Wert mal Faktor = Basiseinheit.
+ */
 static void
 UnitFactor(FN *r, byte u)
 {
@@ -2150,12 +2702,19 @@ UnitFactor(FN *r, byte u)
 }
 
 /* aktueller Wert (auch waehrend der Eingabe) umrechnen -> CONVR */
+/* Aktuellen Wert (auch halb getippt) umrechnen nach CONVR,
+ * ohne Eingabe/X zu veraendern; Fehler bleibt in calcErr.
+ */
 static void
 ConvCalc(void)
 {
     FN v, f;
 
     if (sEnt) FParse(&v, ib, ibl); else v = X;
+    /* Normalfall: in Basiseinheit und wieder heraus. Temperatur
+     * (Spalte 2 = 1) geht ueber Kelvin mit 273,15 und 1,8/459,67,
+     * weil dort ein Nullpunkt-Versatz dazukommt.
+     */
     if (!catTable[sCat][2]) {
         UnitFactor(&f, sUf);
         FMul(&v, &v, &f);
@@ -2180,6 +2739,9 @@ ConvCalc(void)
     }
 }
 
+/* Tauschen: Ergebnis wird neuer Ausgangswert, Einheiten
+ * tauschen die Plaetze, Anzeige rechnet sofort zurueck.
+ */
 static void
 KSwap(void)
 {
@@ -2192,6 +2754,10 @@ KSwap(void)
     sPend = 0;
 }
 
+/* Tastencode ausfuehren: die grosse Verzweigung von Taste zu
+ * Logik. 2nd waehlt Zweitbelegungen, Rad/Grad das Winkelmass,
+ * beide verlangen komplettes Neuzeichnen (needFull).
+ */
 static void
 RunKey(byte k)
 {
@@ -2208,6 +2774,9 @@ RunKey(byte k)
     case K_PCT:   KPct(); break;
     case K_LP:    KLp(); break;
     case K_RP:    KRp(); break;
+    /* Speicher: mc loescht, m+/m- addieren/subtrahieren X,
+     * mr laedt den Speicher als aktuellen Wert.
+     */
     case K_MC:    FZero(&MEM); break;
     case K_MP:    Finalize(); FAdd(&MEM, &MEM, &X); break;
     case K_MM:    Finalize(); FSub(&MEM, &MEM, &X); break;
@@ -2241,6 +2810,9 @@ RunKey(byte k)
     case K_PI:    LoadX(&konst[C_PI]); break;
     case K_RAND:  FRand(&X); sEnt = 0; sAop = 0; sPend = 0; break;
     case K_BS:    KBs(); break;
+    /* Umrechnen-Pfeile: Kategorie/Einheiten mit Umlauf wechseln,
+     * Tauschen siehe KSwap. Danach zeichnet PressKey neu.
+     */
     case K_CATP:  sCat = sCat ? sCat - 1 : NUM_CATS - 1; CatReset(); break;
     case K_CATN:  sCat = (sCat + 1 < NUM_CATS) ? sCat + 1 : 0; CatReset(); break;
     case K_FROMP: UnitStep(&sUf, -1); break;
@@ -2252,6 +2824,10 @@ RunKey(byte k)
 }
 
 /* Taste ausfuehren; TRUE, wenn etwas geschah */
+/* Taste mit Fehlerbehandlung ausfuehren. Rueckgabe TRUE, wenn
+ * etwas geschah. Nach Fehler: AC loescht, Rechenzeichen sind
+ * gesperrt, alles andere beginnt neu (vorhandener Kommentar).
+ */
 static Boolean
 DoKey(byte k)
 {
@@ -2268,6 +2844,9 @@ DoKey(byte k)
         }
     }
     RunKey(k);
+    /* Fehler aus dem Rechenwerk: Stapel leeren, Fehleranzeige an,
+     * X auf 0; Verlauf und Speicher bleiben erhalten.
+     */
     if (calcErr) {
         ClearStacks();
         sEst = 1;
@@ -2282,9 +2861,15 @@ DoKey(byte k)
  *              Zeichnen
  ***********************************************************************/
 
+/* Zeichnen in eigener Code-Ressource. Alle Koordinaten im
+ * 420x280-Feld; curGs traegt Verschiebung und 6/5-Skalierung.
+ */
 #pragma code_seg("DrawCode")
 
 /* logische Farben: 16-Farben-Index, R, G, B */
+/* Farbtafel je logischer Farbe: Index fuer 16 Farben plus
+ * RGB-Werte fuer Echtfarben. Reihenfolge wie CL_-Konstanten.
+ */
 static const byte colTab[12][4] = {
     {  0, 0x00, 0x00, 0x00 },   /* Hintergrund */
     {  8, 0x3C, 0x3C, 0x3C },   /* Zifferntasten */
@@ -2299,12 +2884,18 @@ static const byte colTab[12][4] = {
     {  7, 0x8E, 0x8E, 0x93 },   /* Nebentext */
     {  7, 0xAA, 0xAA, 0xAA },   /* Fenstergrau neben dem Rechnerfeld */
 };
+/* Je Tastenart Hintergrund- und Schriftfarbe; stylePress ist
+ * die Hintergrundfarbe, solange die Taste gedrueckt gezeigt wird.
+ */
 static const byte styleCols[5][2] = {
     { CL_NUM, CL_WHITE }, { CL_FN, CL_BLACK }, { CL_OP, CL_WHITE },
     { CL_SCI, CL_WHITE }, { CL_NUM, CL_WHITE }
 };
 static const byte stylePress[5] = { CL_NUMP, CL_FNP, CL_OPP, CL_NUMP, CL_NUMP };
 
+/* Fuellfarbe auf logische Farbe c setzen, je nach sRgb als
+ * RGB oder als 16-Farben-Index. Wirkt auf curGs.
+ */
 static void
 GArea(byte c)
 {
@@ -2312,6 +2903,9 @@ GArea(byte c)
     else GrSetAreaColor(curGs, CF_INDEX, colTab[c][0], 0, 0);
 }
 
+/* Schriftfarbe ebenso setzen; getrennt von der Fuellfarbe,
+ * weil GEOS beide Attribute unabhaengig im GState haelt.
+ */
 static void
 GTextCol(byte c)
 {
@@ -2321,8 +2915,17 @@ GTextCol(byte c)
 
 /* ---------- dicke Linie, Rechenzeichen, Wurzel, Pi ---------- */
 
+/* Zeichen-Zustand fuer Beschriftungen: gT Strichstaerke,
+ * lcx/lcy Tastenmitte, lx/ly laufende Textposition, lsz
+ * Grundgroesse, rsz/ryo Groesse/Versatz hoch-tief, lpass
+ * unterscheidet Messen (FALSE) und Zeichnen (TRUE).
+ */
 static sword gT;    /* Strichstaerke */
 
+/* Dicke Linie als Folge kleiner Quadrate von (ga,gb) nach
+ * (gc,gd), Staerke gT. GEOS-Linien waeren zu duenn fuer die
+ * Rechenzeichen; Schrittzahl ist die laengere Achse.
+ */
 static void
 ThickLine(sword ga, sword gb, sword gc, sword gd)
 {
@@ -2340,6 +2943,9 @@ ThickLine(sword ga, sword gb, sword gc, sword gd)
     }
 }
 
+/* Strichstaerke aus Schriftgroesse ableiten: ein Zwoelftel,
+ * mindestens 2 Einheiten. Empirischer Wert fuer die Symbole.
+ */
 static void
 StrokeFor(word size)
 {
@@ -2352,6 +2958,7 @@ static word  lsz, rsz;
 static sword ryo;
 static Boolean lpass;
 
+/* Waagerechter Balken der halben Laenge half um lcx/lcy. */
 static void
 HBar(sword half)
 {
@@ -2359,6 +2966,7 @@ HBar(sword half)
     GrFillRect(curGs, lcx - half, t, lcx + half, t + gT);
 }
 
+/* Senkrechter Balken der halben Laenge half um lcx/lcy. */
 static void
 VBar(sword half)
 {
@@ -2367,6 +2975,10 @@ VBar(sword half)
 }
 
 /* Rechenzeichen: 1 mal, 2 geteilt, 3 minus, 4 plus, 5 gleich, 6 plusminus */
+/* Rechenzeichen selbst zeichnen statt Schriftzeichen, damit
+ * mal/geteilt/minus/plus/gleich/plusminus in beiden Farbmodi
+ * gleich aussehen. Codes 1..6 stehen in lblTab als \001 usw.
+ */
 static void
 DrawGlyph(byte g)
 {
@@ -2375,11 +2987,15 @@ DrawGlyph(byte g)
     StrokeFor(lsz);
     gn = (sword) (lsz * 30 / 100);
     switch (g) {
+    /* Mal: zwei Diagonalen als Kreuz, etwas kleiner als gn. */
     case 1:
         b = gn - gn / 4;
         ThickLine(lcx - b, lcy - b, lcx + b, lcy + b);
         ThickLine(lcx - b, lcy + b, lcx + b, lcy - b);
         break;
+    /* Plusminus: Plus oben, Minusbalken darunter; lcy wird
+     * voruebergehend verschoben und danach wiederhergestellt.
+     */
     case 6:
         b = gn / 4;
         oy = lcy;
@@ -2398,6 +3014,7 @@ DrawGlyph(byte g)
         HBar(gn);
         VBar(gn);
         break;
+    /* Gleich: zwei Balken im Abstand von je 2 Strichstaerken. */
     case 5:
         oy = lcy;
         lcy -= 2 * gT;
@@ -2406,6 +3023,7 @@ DrawGlyph(byte g)
         HBar(gn);
         lcy = oy;
         break;
+    /* Geteilt: Balken plus zwei Punkte darueber/darunter. */
     case 2:
         HBar(gn);
         b = gn + gT;
@@ -2419,9 +3037,16 @@ DrawGlyph(byte g)
     }
 }
 
+/* Hilfen fuer Wurzel/Pi: p Prozent der Breite gn ab lx bzw.
+ * der Hoehe rsz ab ly+ryo; Prozent statt fester Punkte, damit
+ * die Zeichen mit der Schriftgroesse wachsen.
+ */
 static sword FracX(sword gn, word p) { return lx + (sword) ((sdword) gn * p / 100); }
 static sword FracY(word p) { return ly + ryo + (sword) ((sdword) rsz * p / 100); }
 
+/* Wurzelzeichen zeichnen und lx um seine Breite weiterruecken.
+ * Im Messdurchlauf (lpass FALSE) nur Breite zaehlen.
+ */
 static void
 DrawRadical(void)
 {
@@ -2437,6 +3062,9 @@ DrawRadical(void)
     lx += gn;
 }
 
+/* Pi-Zeichen aus Balken zeichnen, lx weiterruecken;
+ * Messdurchlauf zaehlt nur die Breite.
+ */
 static void
 DrawPi(void)
 {
@@ -2454,6 +3082,10 @@ DrawPi(void)
 }
 
 /* Art 0 normal, 1 hoch, 2 tief */
+/* Schriftgroesse fuer einen Textabschnitt setzen: art 0 normal,
+ * 1 hoch (62 Prozent, leicht hoeher), 2 tief (62 Prozent,
+ * deutlich tiefer). Mindestgroesse 9 fuer Lesbarkeit.
+ */
 static void
 RunSize(byte art)
 {
@@ -2468,6 +3100,10 @@ RunSize(byte art)
 }
 
 /* Markup: ^ hoch, _ tief (umschalten), 7 Wurzelzeichen, 0Fh Pi */
+/* Beschriftung mit Auszeichnung ausgeben/messen: ^ schaltet
+ * Hochstellung, _ Tiefstellung, Zeichen 7 Wurzel, 0Fh Pi.
+ * lx laeuft mit; gezeichnet wird nur im zweiten Durchlauf.
+ */
 static void
 LabelRuns(const char *s)
 {
@@ -2477,6 +3113,9 @@ LabelRuns(const char *s)
 
     for (;;) {
         n = 0;
+        /* Abschnitt gleicher Art sammeln, bis ein Steuerzeichen kommt;
+         * Steuerzeichen schalten die Art um oder zeichnen Wurzel/Pi.
+         */
         while (*s) {
             char c = *s;
             if (c == '^' || c == '_' || c == 7 || c == 0x0f) {
@@ -2495,6 +3134,9 @@ LabelRuns(const char *s)
         }
         if (!n) break;
         RunSize(art);
+        /* Schrift im GState setzen, Breite mit GrTextWidth messen;
+         * MakeWWFixed macht aus der Groesse ein GEOS-Festkommaformat.
+         */
         GrSetFont(curGs, FID_DTC_URW_SANS, MakeWWFixed(rsz));
         if (lpass) GrDrawText(curGs, lx, ly + ryo, run, n);
         lx += (sword) GrTextWidth(curGs, run, n);
@@ -2502,6 +3144,10 @@ LabelRuns(const char *s)
 }
 
 /* Beschriftung zentriert um lcx/lcy, Groesse lsz */
+/* Beschriftung zentriert um lcx/lcy in Groesse lsz: erst
+ * messen (lpass FALSE, lx ab 0), dann versetzt zeichnen.
+ * Einzelne Codes unter 7 sind die gezeichneten Rechenzeichen.
+ */
 static void
 DrawLabel(const char *s)
 {
@@ -2521,6 +3167,10 @@ DrawLabel(const char *s)
 
 /* ---------- Tasten ---------- */
 
+/* Beschriftung je Tastencode, gleiche Reihenfolge wie K_-Codes.
+ * Leer bei Rad/Rand/Tauschen, weil dort Text aus StringsUI
+ * oder der Zustand entscheidet; ^/_/\007/\017 siehe LabelRuns.
+ */
 static const char * const lblTab[K_COUNT] = {
     "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
     ",", "\004", "\003", "\001", "\002", "\005", "AC", "\006", "%", "(", ")",
@@ -2530,6 +3180,7 @@ static const char * const lblTab[K_COUNT] = {
     "<", ">", "<", ">", "<", ">", ""
 };
 
+/* Zweitbeschriftung bei 2nd oder NULL, wenn die Taste keine hat. */
 static const char *
 Lbl2(byte k)
 {
@@ -2548,6 +3199,9 @@ Lbl2(byte k)
     return NULL;
 }
 
+/* Aktuelle Beschriftung: AC/C je nach Eingabe, Rad/Grad je
+ * nach Winkelmass, sonst Zweit- oder Normalbeschriftung.
+ */
 static const char *
 KeyLabel(byte k)
 {
@@ -2560,6 +3214,9 @@ KeyLabel(byte k)
     return lblTab[k];
 }
 
+/* Tastentabelle der aktuellen Ansicht liefern, Anzahl in
+ * count schreiben. Tabellen stehen erzeugt in rdata.goh.
+ */
 static const KeyDef *
 Layout(word *count)
 {
@@ -2569,6 +3226,10 @@ Layout(word *count)
     return layStd;
 }
 
+/* Schriftgroesse einer Taste: kleine Pfeile 12, Standard 17/20,
+ * wissenschaftlich 12/15/16, Pi 18. Empirisch ans Layout
+ * angepasst; h = 24 erkennt die kleinen Umrechnen-Tasten.
+ */
 static word
 KeySize(const KeyDef *kd)
 {
@@ -2579,12 +3240,19 @@ KeySize(const KeyDef *kd)
     return (kd->style == ST_SCI) ? 12 : 15;
 }
 
+/* Eine Taste zeichnen: Farben nach Art/Zustand, Feld darunter
+ * schwarz loeschen, runde Flaeche (Radius halbe Hoehe),
+ * Beschriftung zentriert. Nur diese Taste wird angefasst.
+ */
 static void
 DrawKey(const KeyDef *kd)
 {
     byte  bg = styleCols[kd->style][0], fg = styleCols[kd->style][1];
     sword cw;
 
+    /* Gedrueckt-Farbe hat Vorrang; sonst wartendes Rechenzeichen
+     * invertiert (weiss/orange) und aktives 2nd hell hinterlegt.
+     */
     if (kd->code == sPress) {
         bg = stylePress[kd->style];
     } else {
@@ -2611,6 +3279,10 @@ DrawKey(const KeyDef *kd)
     DrawLabel(KeyLabel(kd->code));
 }
 
+/* Alle Tasten zeichnen oder nur die veraenderlichen (AC/C und
+ * Rechenzeichen), wenn sich nach einer Taste nur Anzeige,
+ * wartendes Zeichen oder AC-Beschriftung geaendert haben.
+ */
 static void
 PaintKeys(Boolean dynOnly)
 {
@@ -2627,6 +3299,9 @@ PaintKeys(Boolean dynOnly)
 
 /* ---------- Anzeige ---------- */
 
+/* Anzeigetext dstr/dlen bauen: Fehlertext, fertiger Wert per
+ * FToText oder getippte Eingabe mit Tausenderpunkten.
+ */
 static void
 MakeDisplay(void)
 {
@@ -2649,6 +3324,9 @@ MakeDisplay(void)
         if (ib[i] == ',' || ib[i] == 'e') break;
         if (ib[i] >= '0' && ib[i] <= '9') before++;
     }
+    /* Ziffern vor Komma/e zaehlen, dann Eingabe kopieren und alle
+     * 3 Stellen von rechts einen Punkt einfuegen.
+     */
     for (i = 0; i < ibl; i++) {
         char c = ib[i];
         *o++ = c;
@@ -2661,6 +3339,10 @@ MakeDisplay(void)
     dlen = (word) (o - dstr);
 }
 
+/* Anzeige oben rechts zeichnen: Bereich loeschen, Schrift so
+ * lange verkleinern, bis der Text in 396 Einheiten passt.
+ * Wissenschaftlich hoeher (102) plus Rad/M-Hinweise links.
+ */
 static void
 PaintDisplay(void)
 {
@@ -2673,6 +3355,9 @@ PaintDisplay(void)
     GArea(CL_BG);
     GrFillRect(curGs, 0, 0, CANVAS_W, dh);
     MakeDisplay();
+    /* Schrift ab 36 bzw. 40 in Zweierschritten kleiner, bis sie
+     * passt; Untergrenze 14, dann wird notfalls abgeschnitten.
+     */
     for (;;) {
         GrSetFont(curGs, FID_DTC_URW_SANS, MakeWWFixed(sz));
         w = GrTextWidth(curGs, dstr, dlen);
@@ -2696,6 +3381,10 @@ PaintDisplay(void)
 
 /* ---------- Verlauf ---------- */
 
+/* Verlauf links in Standard: Ueberschrift, neuester Wert weiss,
+ * aeltere grau, rechtsbuendig alle 28 Einheiten. Leertext,
+ * solange noch kein Ergebnis da ist.
+ */
 static void
 PaintHistory(void)
 {
@@ -2726,6 +3415,9 @@ PaintHistory(void)
 /* ---------- Umrechnen ---------- */
 
 /* Teil Nr. idx aus "a|b|c" nach buf */
+/* Teil idx aus einem a|b|c-Chunk nach buf kopieren (0 ist die
+ * Kategorie, danach Einheiten). Rueckgabe ist die Laenge.
+ */
 static word
 Part(optr o, word idx, char *buf, word max)
 {
@@ -2740,6 +3432,9 @@ Part(optr o, word idx, char *buf, word max)
 }
 
 /* zentrierter Text (mit Hochstellung) um x=113, Oberkante y */
+/* Text um x=113 zentriert zeichnen (Mitte des linken Felds),
+ * mit Hochstellung; erst messen, dann zeichnen wie DrawLabel.
+ */
 static void
 CenterLabel(const char *s, word size, sword y)
 {
@@ -2753,6 +3448,7 @@ CenterLabel(const char *s, word size, sword y)
     LabelRuns(s);
 }
 
+/* Rechteck in Hintergrundfarbe loeschen. */
 static void
 ClrRect(sword l, sword t, sword r, sword b)
 {
@@ -2760,6 +3456,10 @@ ClrRect(sword l, sword t, sword r, sword b)
     GrFillRect(curGs, l, t, r, b);
 }
 
+/* Linkes Feld Umrechnen: Kategorie, Von-/Nach-Einheit, Wert
+ * und orange Ergebnis. Nur Textbereiche werden geloescht,
+ * die Pfeiltasten daneben bleiben stehen.
+ */
 static void
 PaintConv(void)
 {
@@ -2767,6 +3467,9 @@ PaintConv(void)
     word  n, w;
     const char *s;
 
+    /* Loeschbereiche genau um die Textzeilen; die schmaleren
+     * Rechtecke lassen die Pfeiltasten bei x=8 und x=194 frei.
+     */
     ClrRect(0, 56, 228, 74);
     ClrRect(34, 74, 192, 100);
     ClrRect(0, 100, 228, 120);
@@ -2793,6 +3496,10 @@ PaintConv(void)
     GrSetFont(curGs, FID_DTC_URW_SANS, MakeWWFixed(16));
     w = GrTextWidth(curGs, dstr, dlen);
     GrDrawText(curGs, 216 - (sword) w, 150, dstr, dlen);
+    /* Ergebnis nur ohne Fehleranzeige rechnen; calcErr vorher
+     * sichern und danach wiederherstellen, weil das blosse
+     * Anzeigen keinen Fehlerzustand ausloesen darf.
+     */
     if (!sEst) {
         Boolean e = calcErr;
         ConvCalc();
@@ -2811,6 +3518,9 @@ PaintConv(void)
     }
 }
 
+/* Linkes Feld je Ansicht: Verlauf oder Umrechnen;
+ * wissenschaftlich nutzt die ganze Breite fuer Tasten.
+ */
 static void
 PaintPanel(void)
 {
@@ -2818,6 +3528,10 @@ PaintPanel(void)
     else if (sMode == MODE_CONV) PaintConv();
 }
 
+/* Alles neu zeichnen: Rahmenfarbe ausserhalb des Felds (falls
+ * das Fenster groesser ist), Hintergrund, Anzeige, Tasten,
+ * linkes Feld. Fuer Start, Ansicht- und Farbwechsel.
+ */
 static void
 PaintAll(void)
 {
@@ -2832,6 +3546,11 @@ PaintAll(void)
 }
 
 /* Direkt zeichnen (ausserhalb von MSG_VIS_DRAW) */
+/* Direkt zeichnen ausserhalb von MSG_VIS_DRAW: eigenen GState
+ * vom Inhalt holen (@call fragt RCalc nach einem GState fuer
+ * seine Ansicht), auf Feldlage verschieben und 6/5 skalieren.
+ * FALSE, wenn kein GState zu bekommen ist.
+ */
 static Boolean
 BeginDirect(void)
 {
@@ -2842,6 +3561,9 @@ BeginDirect(void)
     return TRUE;
 }
 
+/* Selbst geholten GState zerstoeren und curGs vergessen;
+ * Handles duerfen nicht liegen bleiben.
+ */
 static void
 EndDirect(void)
 {
@@ -2849,6 +3571,7 @@ EndDirect(void)
     curGs = NullHandle;
 }
 
+/* Komplett neu zeichnen mit eigenem GState, falls moeglich. */
 static void
 RedrawFull(void)
 {
@@ -2858,6 +3581,9 @@ RedrawFull(void)
     }
 }
 
+/* Nur Veraenderliches neu: Anzeige, AC/Rechenzeichen,
+ * linkes Feld. Der Rest der Tasten bleibt unveraendert.
+ */
 static void
 RedrawDyn(void)
 {
@@ -2869,6 +3595,9 @@ RedrawDyn(void)
     }
 }
 
+/* Taste mit diesem Code im aktuellen Layout suchen oder NULL
+ * (z. B. Ruecktaste hat keine sichtbare Taste).
+ */
 static const KeyDef *
 FindKey(byte code)
 {
@@ -2881,6 +3610,10 @@ FindKey(byte code)
 }
 
 /* Taste kurz gedrueckt zeigen, ausfuehren, neu zeichnen */
+/* Taste ausfuehren mit Rueckmeldung: kurz gedrueckt zeigen,
+ * kurz warten, rechnen, dann nur geaenderte Bereiche neu
+ * zeichnen; bei needFull (2nd/Rad) dagegen alles.
+ */
 static void
 PressKey(byte code)
 {
@@ -2891,6 +3624,9 @@ PressKey(byte code)
         DrawKey(kd);
         sPress = K_NONE;
         EndDirect();
+        /* Kurze Pause, damit die gedrueckte Taste sichtbar wird;
+         * Einheit ist die GEOS-Timer-Zaehlung, Wert empirisch klein.
+         */
         TimerSleep(4);
     }
     needFull = FALSE;
@@ -2903,6 +3639,9 @@ PressKey(byte code)
         PaintKeys(TRUE);
         PaintPanel();
         /* gedrueckte Taste wieder normal zeichnen */
+        /* Nach dem Neuzeichnen die Taste selbst wieder normal zeigen,
+         * falls sie im Layout steht (Tastatur kann andere Codes liefern).
+         */
         kd = FindKey(code);
         if (kd) DrawKey(kd);
         EndDirect();
@@ -2910,6 +3649,10 @@ PressKey(byte code)
 }
 
 /* Anzeige in die Zwischenablage */
+/* Anzeige in die Zwischenablage: Textobjekt anlegen, dstr
+ * hineinsetzen (@call an das Textobjekt), als Kopie mit dem
+ * Namen aus StrClipName abschliessen.
+ */
 static void
 CopyDisplay(void)
 {
@@ -2928,6 +3671,10 @@ CopyDisplay(void)
 
 #pragma code_seg()
 
+/* Einmaliger Start: kleine Konstanten, p10-Tabelle und alle
+ * konst-Werte aus Text parsen, pi/2- und ln2-Hochteile aus
+ * Bitmustern bauen, Kategorie-Chunks fuellen, Zufall mischen.
+ */
 static void
 InitCalc(void)
 {
@@ -2943,12 +3690,19 @@ InitCalc(void)
     fHalf = fOne;
     FLdexp(&fHalf, -1);
     /* 10^(2^k) */
+    /* p10[k] = 10^(2^k) durch wiederholtes Quadrieren; FScale10
+     * setzt daraus jede Zehnerpotenz binaer zusammen.
+     */
     p10[0] = fTen;
     for (i = 1; i < 13; i++) FMul(&p10[i], &p10[i - 1], &p10[i - 1]);
     for (i = 0; i < NUM_CONSTS; i++) {
         n = strlen(constText[i]);
         FParse(&konst[i], constText[i], n);
     }
+    /* pi/2-Hochteil: Bitmuster aus rdata.goh als Ganzzahl mal
+     * 2^-31; der Rest steht als C_PIO2LO in konst. Ebenso ln2:
+     * drei Woerter mal 2^-40 plus C_LN2LO als tiefer Teil.
+     */
     w[0] = (word) PIO2HI_M; w[1] = (word) (PIO2HI_M >> 16); w[2] = w[3] = 0;
     FFromU64(&fPio2hi, w);
     FLdexp(&fPio2hi, -31);
@@ -2957,20 +3711,34 @@ InitCalc(void)
     FFromU64(&fLn2hi, w);
     FLdexp(&fLn2hi, -40);
     FFromWord(&f11000, 11000);
+    /* Zufalls-Startwert mit der laufenden Timer-Zaehlung mischen,
+     * damit Rand nicht bei jedem Start dieselbe Folge liefert.
+     */
     seed ^= TimerGetCount() | 1;
     calcErr = FALSE;
 }
 
+/* Anwendung oeffnen: Texte festhalten, Rechenwerk starten,
+ * Oberklasse oeffnen lassen (@callsuper), Farbwahl an die
+ * Anzeige anpassen. @method heisst: Nachricht an diese Klasse.
+ */
 @method RProcessClass, MSG_GEN_PROCESS_OPEN_APPLICATION
 {
     DisplayScheme ds;
     byte          dc;
 
+    /* StringsUI-Ressource sperren (Handle festhalten), damit die
+     * STR-Zeiger gueltig bleiben; beim Schliessen wieder frei.
+     */
     MemLock(OptrToHandle(@StrFehler));      /* Texte fuer die ganze Laufzeit */
     InitCalc();
     @callsuper();
     /* Bei 16 Farben (oder weniger) gleich "16 Farben" waehlen - Echtfarben
      * wuerden dort nur gerastert */
+    /* @call sendet eine Nachricht und wartet auf die Antwort, hier
+     * die Anzeigeart. Unter 256 Farben gleich 16 Farben waehlen
+     * und die Menueauswahl passend setzen (ohne Rueckmeldung).
+     */
     @call RApp::MSG_GEN_APPLICATION_GET_DISPLAY_SCHEME(&ds);
     dc = (ds.DS_displayType & DT_DISP_CLASS) >> DT_DISP_CLASS_OFFSET;
     if (dc != DC_COLOR_8 && dc != DC_GRAY_8 && dc != DC_CF_RGB) {
@@ -2979,6 +3747,9 @@ InitCalc(void)
     }
 }
 
+/* Anwendung schliessen: Text-Ressource freigeben, dann die
+ * Oberklasse schliessen lassen und deren Ergebnis zurueckgeben.
+ */
 @method RProcessClass, MSG_GEN_PROCESS_CLOSE_APPLICATION
 {
     MemUnlock(OptrToHandle(@StrFehler));
@@ -2989,6 +3760,10 @@ InitCalc(void)
  *              Inhalt: Tastatur an das Rechnerfeld
  ***********************************************************************/
 
+/* Tastatur am Inhalt: normale Zeichen an RCalc weiterreichen
+ * (@send ist Senden ohne Warten auf Antwort), Menuekuerzel,
+ * Umschalttasten und Loslassen an die UI (@callsuper).
+ */
 @method RContentClass, MSG_META_KBD_CHAR
 {
     /* Alt/Strg-Kombinationen (Menuekuerzel), Umschalttasten und
@@ -3005,11 +3780,18 @@ InitCalc(void)
  *              Rechnerfeld
  ***********************************************************************/
 
+/* Groesse des Rechnerfelds melden: fest VIEW_W x VIEW_H
+ * (504x336), als gepacktes MAKE_SIZE_DWORD zurueck.
+ */
 @method RCalcClass, MSG_VIS_RECALC_SIZE
 {
     return MAKE_SIZE_DWORD(VIEW_W, VIEW_H);
 }
 
+/* Vom System angefordertes Zeichnen: Lage merken, geliehenen
+ * GState sichern, verschieben/skalieren, alles zeichnen,
+ * GState wiederherstellen. curGs gilt nur fuer diese Zeit.
+ */
 @method RCalcClass, MSG_VIS_DRAW
 {
     orgX = pself->VI_bounds.R_left;
@@ -3023,6 +3805,9 @@ InitCalc(void)
     curGs = NullHandle;
 }
 
+/* Ansicht aus dem Menue uebernehmen (selection ist MODE_...),
+ * laufende Eingabe abschliessen und komplett neu zeichnen.
+ */
 @method RCalcClass, MSG_RCALC_SET_MODE
 {
     sMode = (byte) selection;
@@ -3031,23 +3816,32 @@ InitCalc(void)
     RedrawFull();
 }
 
+/* Farbwahl aus dem Menue uebernehmen und komplett neu zeichnen,
+ * weil sich jede Flaeche aendert.
+ */
 @method RCalcClass, MSG_RCALC_SET_COLORS
 {
     sRgb = (selection == COL_RGB);
     RedrawFull();
 }
 
+/* Menue Kopieren: Anzeige in die Zwischenablage (CopyDisplay). */
 @method RCalcClass, MSG_RCALC_COPY
 {
     CopyDisplay();
 }
 
+/* Menue Alles loeschen: ClearAll und komplett neu zeichnen. */
 @method RCalcClass, MSG_RCALC_CLEAR
 {
     ClearAll();
     RedrawFull();
 }
 
+/* Hilfe-Kontext je Ansicht fuer F1; Reihenfolge wie MODE_...
+ * kbdMap paart Zeichen mit Tastencodes, scanMap Ziffernblock-
+ * Scancodes mit Codes, beide 0-terminiert und paarweise gelesen.
+ */
 static const char * const helpCtx[3] = { "Standard", "Wissenschaftlich", "Umrechnen" };
 
 
@@ -3068,6 +3862,9 @@ static const byte scanMap[] = {
     0x35, K_DIV, 0x1c, K_EQ, 0
 };
 
+/* Zeichen in Tastencode wandeln: Ziffern direkt, sonst
+ * kbdMap durchsuchen, unbekannt ergibt K_NONE.
+ */
 static byte
 MapChar(byte c)
 {
@@ -3079,6 +3876,11 @@ MapChar(byte c)
     return K_NONE;
 }
 
+/* Tastaturzeichen auswerten: normales Zeichen ueber MapChar,
+ * Steuerzeichen (Enter, Esc, Entf, Ruecktaste, F1) gesondert,
+ * Ziffernblock ueber Scancodes. Unbekanntes geht an die UI
+ * zurueck, Bekanntes wird wie eine Taste ausgefuehrt.
+ */
 @method RCalcClass, MSG_RCALC_KEY
 {
     byte    lo = (byte) character;
@@ -3086,6 +3888,9 @@ MapChar(byte c)
     byte    k = K_NONE, scan = (byte) (state >> 8);
     word    i;
 
+    /* character traegt unten das Zeichen, oben die Zeichenklasse;
+     * state traegt oben den Scancode der Taste.
+     */
     if (!ctrl) {
         k = MapChar(lo);
     } else {
@@ -3094,6 +3899,9 @@ MapChar(byte c)
         case VC_ESCAPE:    k = K_AC; break;
         case VC_DEL:       k = K_AC; break;
         case VC_BACKSPACE: k = K_BS; break;
+        /* F1 oeffnet die Hilfe zur aktuellen Ansicht und ist damit
+         * erledigt; kein Tastencode fuer den Rechner.
+         */
         case VC_F1:
             HelpSendHelpNotification(HT_NORMAL_HELP, helpCtx[sMode], HELP_FILE);
             return;
@@ -3105,6 +3913,10 @@ MapChar(byte c)
             }
             break;
         }
+        /* Ziffernblock ohne NumLock liefert Steuerzeichen, deshalb
+         * Scancode auswerten; erweiterte Tasten nur bei den beiden
+         * Ausnahmen Teilen (0x35) und Enter (0x1c) des Ziffernblocks.
+         */
         if (k == K_NONE && scan &&
             (!(flags & CF_EXTENDED) || scan == 0x35 || scan == 0x1c)) {
             for (i = 0; scanMap[i]; i += 2) {
@@ -3115,6 +3927,9 @@ MapChar(byte c)
             }
         }
     }
+    /* Nicht zustaendig: Nachricht an den Inhalt zurueckgeben
+     * (MSG_META_FUP_KBD_CHAR), damit die UI sie weiterreichen kann.
+     */
     if (k == K_NONE) {
         @send RContent::MSG_META_FUP_KBD_CHAR(character, flags, state);
         return;
@@ -3122,8 +3937,16 @@ MapChar(byte c)
     PressKey(k);
 }
 
+/* Mausklick (Select): Position ins 420x280-Feld zurueckrechnen,
+ * Fokus an die Ansicht holen, getroffene Taste ausfuehren
+ * oder Verlaufseintrag zurueckholen. MRF_PROCESSED meldet:
+ * Nachricht ist verarbeitet.
+ */
 @method RCalcClass, MSG_META_START_SELECT
 {
+    /* Fensterkoordinaten minus Feldlage, mal 5/6 gegen die
+     * Zeichenskalierung; pself sind die eigenen Instanzdaten.
+     */
     sword x = (sword) (((sdword) xPosition - pself->VI_bounds.R_left) * SCALE_DEN / SCALE_NUM);
     sword y = (sword) (((sdword) yPosition - pself->VI_bounds.R_top) * SCALE_DEN / SCALE_NUM);
     word  n, i;
@@ -3132,8 +3955,14 @@ MapChar(byte c)
     orgX = pself->VI_bounds.R_left;
     orgY = pself->VI_bounds.R_top;
     retVal->flags = MRF_PROCESSED;
+    /* Tastaturfokus exklusiv an die Ansicht holen, damit danach
+     * getippte Zeichen hier ankommen.
+     */
     @send RView::MSG_META_GRAB_FOCUS_EXCL();
     kd = Layout(&n);
+    /* Tastenrechtecke der Reihe nach pruefen; erste Treffer-Taste
+     * wie ein Tastendruck ausfuehren und fertig.
+     */
     for (i = 0; i < n; i++, kd++) {
         if (x >= kd->x && x < kd->x + kd->w && y >= kd->y && y < kd->y + kd->h) {
             PressKey(kd->code);
@@ -3142,6 +3971,9 @@ MapChar(byte c)
     }
     /* Verlauf (Standard): Eintrag zurueckholen */
     if (sMode == MODE_STD && x >= 8 && x < 228 && y >= 76) {
+        /* Verlauf: Zeilen alle 28 Einheiten ab y=76; gueltiger Eintrag
+         * wird aktueller Wert, Fehler/Eingabe enden, dynamisch neu.
+         */
         i = (word) (y - 76) / 28;
         if (i < sHn) {
             X = hist[i];
