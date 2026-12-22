@@ -1,9 +1,13 @@
-RECHNER 1.1 FöR FREEGEOS
+RECHNER 1.2 FöR FREEGEOS
 ========================
 
 Taschenrechner nach dem Vorbild des iPhone-Rechners mit den Ansichten
 Standard, Wissenschaftlich und Umrechnen. FreeGEOS-Ausgabe des Rechners
 fÅr GeoWorks 1.2 (RECHNER.GEO).
+
+NEU IN 1.2
+  Das Fenster lÑsst sich frei vergrî·ern und maximieren (Vollbild);
+  Tasten, Anzeige und Schrift wachsen mit, das Feld bleibt mittig.
 
 INSTALLATION
   rechner.geo (oder rechnerec.geo, die FehlerprÅf-Version) in den Ordner

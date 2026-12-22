@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Rechner 1.1 fuer FreeGEOS
+ *  PROJEKT:   Rechner 1.2 fuer FreeGEOS
  *             FreeGEOS-Ausgabe des "Rechner" fuer GeoWorks 1.2
  *             (JMGeithain/geoworks-1-rechner)
  *  DATEI:     rechner.goc
@@ -43,16 +43,20 @@
 
 /* Logisches Zeichenfeld 420x280 Einheiten. Alle Tastenlagen in
  * rdata.goh und alle Paint-Funktionen rechnen in diesem Mass;
- * erst der GState skaliert es um 6/5 auf 504x336 Bildpunkte.
+ * erst der GState skaliert es auf die Fenstergroesse (beim Start
+ * 6/5, also 504x336 Bildpunkte; das Fenster ist frei veraenderbar
+ * bis zum Vollbild, siehe CalcScale).
  */
 #define CANVAS_W    420
 #define CANVAS_H    280
-/* alles um den Faktor 6/5 vergroessert gezeichnet (Tasten und Schrift) */
+/* Startgroesse der Ansicht: Feld um 6/5 vergroessert (504x336) */
 #define SCALE_NUM   6
 #define SCALE_DEN   5
-#define SCALE_WW    ((WWFixedAsDWord) 0x00013333UL)     /* 1,2 */
 #define VIEW_W      (CANVAS_W * SCALE_NUM / SCALE_DEN)
 #define VIEW_H      (CANVAS_H * SCALE_NUM / SCALE_DEN)
+/* kleinste Ansicht: Feld in Originalgroesse 420x280 */
+#define MIN_VIEW_W  CANVAS_W
+#define MIN_VIEW_H  CANVAS_H
 /* Name der Hilfedatei (USERDATA/HELP); F1 und Fragezeichen in
  * der Titelleiste oeffnen sie mit ansichtabhaengigem Kontext.
  */
@@ -314,14 +318,13 @@ typedef struct {
 @start Interface;
 
 /* Hauptfenster: Menues, Ansicht und Info-Dialog als Kinder.
- * Feste Groesse, nicht maximierbar, zentriert; Hilfe-Kontext
+ * Startet passend zur Ansicht (504x336) und zentriert; Groesse
+ * frei veraenderbar und maximierbar (Vollbild). Hilfe-Kontext
  * TOC ist die Uebersicht der Hilfedatei.
  */
 @object GenPrimaryClass RPrimary = {
     GI_comp = @RFileMenu, @REditMenu, @RViewMenu, @RView, @RAboutDialog;
     HINT_SIZE_WINDOW_AS_DESIRED;
-    HINT_DISPLAY_NOT_RESIZABLE;
-    ATTR_GEN_DISPLAY_NOT_MAXIMIZABLE;
     HINT_CENTER_WINDOW;
     ATTR_GEN_HELP_CONTEXT = "TOC";
 }
@@ -452,7 +455,7 @@ typedef struct {
     HINT_CENTER_CHILDREN_HORIZONTALLY;
 }
 @object GenGlyphClass RAboutLine1 = { GI_visMoniker = "Rechner"; }
-@object GenGlyphClass RAboutLine2 = { GI_visMoniker = "Version 1.1"; }
+@object GenGlyphClass RAboutLine2 = { GI_visMoniker = "Version 1.2"; }
 @object GenGlyphClass RAboutLogoGlyph = { GI_visMoniker = list { @RAboutLogo }; }
 @object GenGlyphClass RAboutLine4 = { GI_visMoniker = "2026 \xa9 by M\x9allerjaner"; }
 @object GenGlyphClass RAboutLine5 = { GI_visMoniker = "Johannes M\x9aller, Syhra"; }
@@ -463,22 +466,23 @@ typedef struct {
     HINT_DEFAULT_DEFAULT_ACTION;
 }
 
-/* ---------- Rechnerfeld: feste Groesse 420 x 280 ---------- */
+/* ---------- Rechnerfeld: mitwachsend, logisch 420 x 280 ---------- */
 
-/* Ansicht auf den Inhalt: feste Groesse VIEW_W x VIEW_H,
- * nicht groesser/kleiner als der Inhalt, schwarz gefuellt.
+/* Ansicht auf den Inhalt: Startgroesse VIEW_W x VIEW_H, mindestens
+ * 420x280, sonst so gross wie das Fenster (EXPAND_..._TO_FIT_PARENT).
+ * Keine Rollbalken; der Inhalt waechst mit (RContent). Schwarz
+ * gefuellt, damit die Raender neben dem Feld schwarz bleiben.
  * GVA_FOCUSABLE plus Default-Fokus/-Ziel: Tastatur geht an
  * diese Ansicht und von dort an RContent/RCalc.
  */
 @object GenViewClass RView = {
     GVI_content = @RContent;
     GVI_attrs = @default | GVA_FOCUSABLE;
-    GVI_horizAttrs = @default | GVDA_NO_LARGER_THAN_CONTENT
-                              | GVDA_NO_SMALLER_THAN_CONTENT;
-    GVI_vertAttrs  = @default | GVDA_NO_LARGER_THAN_CONTENT
-                              | GVDA_NO_SMALLER_THAN_CONTENT;
     GVI_color = { C_BLACK, 0, 0, 0 };
-    HINT_FIXED_SIZE = { SST_PIXELS | VIEW_W, SST_PIXELS | VIEW_H, 0 };
+    HINT_INITIAL_SIZE = { SST_PIXELS | VIEW_W, SST_PIXELS | VIEW_H, 0 };
+    HINT_MINIMUM_SIZE = { SST_PIXELS | MIN_VIEW_W, SST_PIXELS | MIN_VIEW_H, 0 };
+    HINT_EXPAND_WIDTH_TO_FIT_PARENT;
+    HINT_EXPAND_HEIGHT_TO_FIT_PARENT;
     HINT_DEFAULT_FOCUS;
     HINT_DEFAULT_TARGET;
 }
@@ -489,9 +493,11 @@ typedef struct {
 
 /* Inhalt der Ansicht mit RCalc als einzigem Kind; RContent
  * faengt Tastatur-Nachrichten ab (siehe MSG_META_KBD_CHAR).
+ * VCNA_SAME_..._AS_VIEW: Inhalt immer so gross wie die Ansicht.
  */
 @object RContentClass RContent = {
     VCI_comp = @RCalc;
+    VCNI_attrs = @default | VCNA_SAME_WIDTH_AS_VIEW | VCNA_SAME_HEIGHT_AS_VIEW;
 }
 
 /* Das Rechnerfeld selbst: keine Instanzdaten, der gesamte
@@ -575,9 +581,15 @@ static word    dlen;
 /* curGs: aktueller Grafikzustand (GState) beim Zeichnen,
  * entweder von MSG_VIS_DRAW geliehen oder selbst erzeugt.
  * orgX/orgY: Lage des Felds im Inhalt fuer Direktzeichnen.
+ * sViewW/sViewH: aktuelle Ansichtsgroesse in Bildpunkten,
+ * sScale: Skalierung Feld -> Bildpunkte (WWFixed, 1.0 = 0x10000),
+ * sOffX/sOffY: Rand links/oben, damit das Feld mittig steht.
  */
 static GStateHandle curGs;
 static sword   orgX, orgY;      /* Lage des Rechnerfelds im Inhalt */
+static word    sViewW = VIEW_W, sViewH = VIEW_H;
+static dword   sScale = 0x00013333UL;   /* 1,2 bis zur ersten Messung */
+static sword   sOffX, sOffY;
 
 /* STR loest einen Chunk-Verweis in einen Zeiger auf. Sicher,
  * weil die StringsUI-Ressource beim Start festgehalten wird
@@ -3528,16 +3540,19 @@ PaintPanel(void)
     else if (sMode == MODE_CONV) PaintConv();
 }
 
-/* Alles neu zeichnen: Rahmenfarbe ausserhalb des Felds (falls
- * das Fenster groesser ist), Hintergrund, Anzeige, Tasten,
- * linkes Feld. Fuer Start, Ansicht- und Farbwechsel.
+/* Alles neu zeichnen: Rahmenfarbe ringsum ausserhalb des Felds
+ * (das Feld steht mittig, das Fenster kann breiter oder hoeher
+ * sein), Hintergrund, Anzeige, Tasten, linkes Feld. Fuer Start,
+ * Groessen-, Ansicht- und Farbwechsel.
  */
 static void
 PaintAll(void)
 {
     GArea(CL_FRAME);
-    GrFillRect(curGs, CANVAS_W, 0, CANVAS_W + 200, CANVAS_H + 200);
-    GrFillRect(curGs, 0, CANVAS_H, CANVAS_W, CANVAS_H + 200);
+    GrFillRect(curGs, -1000, -1000, CANVAS_W + 1000, 0);            /* oben   */
+    GrFillRect(curGs, -1000, CANVAS_H, CANVAS_W + 1000, CANVAS_H + 1000); /* unten */
+    GrFillRect(curGs, -1000, 0, 0, CANVAS_H);                       /* links  */
+    GrFillRect(curGs, CANVAS_W, 0, CANVAS_W + 1000, CANVAS_H);      /* rechts */
     GArea(CL_BG);
     GrFillRect(curGs, 0, 0, CANVAS_W, CANVAS_H);
     PaintDisplay();
@@ -3545,10 +3560,35 @@ PaintAll(void)
     PaintPanel();
 }
 
-/* Direkt zeichnen (ausserhalb von MSG_VIS_DRAW) */
+/* Skalierung aus der Ansichtsgroesse: das 420x280-Feld so gross
+ * wie moeglich, ohne Verzerrung (kleinerer der beiden Faktoren),
+ * und mittig (sOffX/sOffY = halber freier Rand). Die Faktoren sind
+ * WWFixed: obere 16 Bit ganzzahlig, untere 16 Bit Nachkomma.
+ */
+static void
+CalcScale(void)
+{
+    dword sx = ((dword) sViewW << 16) / CANVAS_W;
+    dword sy = ((dword) sViewH << 16) / CANVAS_H;
+
+    sScale = (sx < sy) ? sx : sy;
+    sOffX = (sword) ((sViewW - (word) ((CANVAS_W * sScale) >> 16)) / 2);
+    sOffY = (sword) ((sViewH - (word) ((CANVAS_H * sScale) >> 16)) / 2);
+}
+
+/* GState auf das Feld einstellen: Feldlage plus Rand verschieben,
+ * dann auf die Fenstergroesse skalieren.
+ */
+static void
+ApplyXform(GStateHandle gs)
+{
+    GrApplyTranslation(gs, MakeWWFixed(orgX + sOffX), MakeWWFixed(orgY + sOffY));
+    GrApplyScale(gs, (WWFixedAsDWord) sScale, (WWFixedAsDWord) sScale);
+}
+
 /* Direkt zeichnen ausserhalb von MSG_VIS_DRAW: eigenen GState
  * vom Inhalt holen (@call fragt RCalc nach einem GState fuer
- * seine Ansicht), auf Feldlage verschieben und 6/5 skalieren.
+ * seine Ansicht), auf Feldlage verschieben und skalieren.
  * FALSE, wenn kein GState zu bekommen ist.
  */
 static Boolean
@@ -3556,8 +3596,7 @@ BeginDirect(void)
 {
     curGs = @call RCalc::MSG_VIS_VUP_CREATE_GSTATE();
     if (!curGs) return FALSE;
-    GrApplyTranslation(curGs, MakeWWFixed(orgX), MakeWWFixed(orgY));
-    GrApplyScale(curGs, SCALE_WW, SCALE_WW);
+    ApplyXform(curGs);
     return TRUE;
 }
 
@@ -3776,16 +3815,30 @@ InitCalc(void)
     @callsuper();
 }
 
+/* Ansicht hat eine neue Groesse (Fenster gezogen, maximiert):
+ * Groesse merken, Skalierung neu rechnen, dann die Oberklasse
+ * (passt Inhalt und RCalc an) und alles neu zeichnen lassen.
+ */
+@method RContentClass, MSG_META_CONTENT_VIEW_SIZE_CHANGED
+{
+    sViewW = viewWidth;
+    sViewH = viewHeight;
+    CalcScale();
+    @callsuper();
+    @send RCalc::MSG_VIS_MARK_INVALID(VOF_GEOMETRY_INVALID | VOF_IMAGE_INVALID,
+                                      VUM_DELAYED_VIA_UI_QUEUE);
+}
+
 /***********************************************************************
  *              Rechnerfeld
  ***********************************************************************/
 
-/* Groesse des Rechnerfelds melden: fest VIEW_W x VIEW_H
- * (504x336), als gepacktes MAKE_SIZE_DWORD zurueck.
+/* Groesse des Rechnerfelds melden: so gross wie die Ansicht,
+ * als gepacktes MAKE_SIZE_DWORD zurueck.
  */
 @method RCalcClass, MSG_VIS_RECALC_SIZE
 {
-    return MAKE_SIZE_DWORD(VIEW_W, VIEW_H);
+    return MAKE_SIZE_DWORD(sViewW, sViewH);
 }
 
 /* Vom System angefordertes Zeichnen: Lage merken, geliehenen
@@ -3798,8 +3851,7 @@ InitCalc(void)
     orgY = pself->VI_bounds.R_top;
     curGs = gstate;
     GrSaveState(gstate);
-    GrApplyTranslation(gstate, MakeWWFixed(orgX), MakeWWFixed(orgY));
-    GrApplyScale(gstate, SCALE_WW, SCALE_WW);
+    ApplyXform(gstate);
     PaintAll();
     GrRestoreState(gstate);
     curGs = NullHandle;
@@ -3944,11 +3996,11 @@ MapChar(byte c)
  */
 @method RCalcClass, MSG_META_START_SELECT
 {
-    /* Fensterkoordinaten minus Feldlage, mal 5/6 gegen die
-     * Zeichenskalierung; pself sind die eigenen Instanzdaten.
+    /* Fensterkoordinaten minus Feldlage und Rand, geteilt durch
+     * die Zeichenskalierung; pself sind die eigenen Instanzdaten.
      */
-    sword x = (sword) (((sdword) xPosition - pself->VI_bounds.R_left) * SCALE_DEN / SCALE_NUM);
-    sword y = (sword) (((sdword) yPosition - pself->VI_bounds.R_top) * SCALE_DEN / SCALE_NUM);
+    sword x = (sword) ((((sdword) xPosition - pself->VI_bounds.R_left - sOffX) << 16) / (sdword) sScale);
+    sword y = (sword) ((((sdword) yPosition - pself->VI_bounds.R_top - sOffY) << 16) / (sdword) sScale);
     word  n, i;
     const KeyDef *kd;
 

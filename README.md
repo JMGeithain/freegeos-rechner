@@ -1,4 +1,4 @@
-# Rechner für FreeGEOS
+# Rechner für FreeGEOS – Version 1.2
 
 Taschenrechner für FreeGEOS (PC/GEOS 2.x und neuer) nach dem Vorbild des
 iPhone-Rechners: runde Tasten, große Anzeige, orange Rechenzeichen – mit den
@@ -6,6 +6,14 @@ Ansichten **Standard**, **Wissenschaftlich** und **Umrechnen**.
 
 Es ist die FreeGEOS-Ausgabe des [Rechner für GeoWorks 1.2](https://github.com/JMGeithain/geoworks-1-rechner)
 (RECHNER.GEO), geschrieben in GOC/C für das FreeGEOS-SDK.
+
+## Neu in 1.2
+
+- **Vergrößerbar bis Vollbild:** Fenster ziehen oder maximieren, das
+  Rechnerfeld wird auf die Fenstergröße skaliert (Seitenverhältnis bleibt,
+  das Feld steht mittig). Mausklicks werden passend zurückgerechnet.
+
+![Rechner maximiert (FreeGEOS, 640 x 480)](bilder/04-vollbild.png)
 
 ## Installation
 
@@ -52,8 +60,10 @@ Ansicht, **Strg+C** Kopieren.
 - Gezeichnet wird mit echten GEOS-Funktionen (`GrFillRoundRect`,
   `GrTextWidth`) statt mit selbst gerechneten Tastenformen und
   Schriftbreiten.
-- Tasten und Schrift sind um den Faktor 1,2 größer gezeichnet (Fenster
-  504 x 336); das passt auch auf VGA 640 x 480.
+- Das Fenster startet mit 504 x 336 Bildpunkten (Faktor 1,2) und lässt sich
+  frei vergrößern und maximieren. Tasten, Anzeige und Schrift wachsen mit;
+  das Rechnerfeld bleibt unverzerrt und steht mittig, übriger Platz wird
+  grau aufgefüllt. Kleinste Größe ist 420 x 280.
 - Bei 16 Farben (z. B. VGA) wird gleich „16 Farben“ gewählt, Echtfarben
   würden dort nur gerastert.
 - „Info über Rechner“ steht im Menü Datei, aufgebaut wie bei GeoMoorhuhn
