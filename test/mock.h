@@ -1,3 +1,6 @@
+/* Ersatz fuer die GEOS-Kopfdateien beim Test unter Linux: Typen (word,
+ * dword ...) und die wenigen GEOS-Funktionen, die Rechenwerk und Logik
+ * benutzen, als einfache C-Funktionen. */
 #include <stdint.h>
 #include <string.h>
 #include <stdio.h>

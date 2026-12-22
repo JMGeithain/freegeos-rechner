@@ -1,4 +1,6 @@
-/* Tastenfolgen aus der Kommandozeile/stdin: je Zeile "modus|folge" -> Anzeige */
+/* Tastenfolgen aus der Kommandozeile/stdin: je Zeile "modus|folge" -> Anzeige
+ * Wird von mkharness.py an das aus rechner.goc gezogene Rechenwerk und die
+ * Rechenlogik angehaengt (harness_gen.c) und unter Linux uebersetzt. */
 static const char *names[] = {"0","1","2","3","4","5","6","7","8","9",",","+","-","*","/","=","AC","NEG","%",
  "(",")","mc","m+","m-","mr","2nd","x2","x3","xy","ex","10x","inv","sqrt","cbrt","yroot","ln","log","fact",
  "sin","cos","tan","e","EE","rad","sinh","cosh","tanh","pi","rand","bs","catp","catn","fromp","fromn","top",

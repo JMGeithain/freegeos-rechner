@@ -1,3 +1,6 @@
+/* JME-Spirallogo des Info-Dialogs (72x72, 8-Bit-Farben, durchsichtiger
+ * Hintergrund), als GString mit einer Bitmap - wird in rechner.goc von
+ * RAboutLogoGlyph angezeigt. */
 @visMoniker RAboutLogo = {
     size = standard;
     style = icon;

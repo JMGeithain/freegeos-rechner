@@ -381,6 +381,8 @@ typedef struct {
     GIGI_destination = @RCalc;
     GIGI_applyMsg = MSG_RCALC_SET_MODE;
 }
+/* die drei Eintraege: Buchstabe vor dem Text = Menuekuerzel,
+ * GII_identifier = Wert, der als selection ankommt */
 @object GenItemClass RModeStd = {
     GI_visMoniker = 'S', "Standard";
     GII_identifier = MODE_STD;
@@ -410,6 +412,7 @@ typedef struct {
     GIGI_destination = @RCalc;
     GIGI_applyMsg = MSG_RCALC_SET_COLORS;
 }
+/* 16 Farben (Grundfarben, z. B. VGA) / Echtfarben (RGB-Werte) */
 @object GenItemClass RCol16 = {
     GI_visMoniker = 'F', "16 Farben";
     GII_identifier = COL_16;
@@ -454,11 +457,18 @@ typedef struct {
     GII_attrs = @default | GIA_MODAL | GIA_NOT_USER_INITIATABLE;
     HINT_CENTER_CHILDREN_HORIZONTALLY;
 }
+/* Zeilen des Info-Dialogs: Name, Version, Logo (Moniker aus
+ * rlogo.goh), Copyright, Autor. \xa9 = (c), \x9a = o-Umlaut im
+ * GEOS-Zeichensatz. */
 @object GenGlyphClass RAboutLine1 = { GI_visMoniker = "Rechner"; }
 @object GenGlyphClass RAboutLine2 = { GI_visMoniker = "Version 1.2"; }
 @object GenGlyphClass RAboutLogoGlyph = { GI_visMoniker = list { @RAboutLogo }; }
 @object GenGlyphClass RAboutLine4 = { GI_visMoniker = "2026 \xa9 by M\x9allerjaner"; }
 @object GenGlyphClass RAboutLine5 = { GI_visMoniker = "Johannes M\x9aller, Syhra"; }
+/* OK: @VMO_CANCEL macht ihn zur Abbrechen-Taste, daher schliesst
+ * auch Esc den Dialog; GA_SIGNAL_INTERACTION_COMPLETE schliesst ihn
+ * beim Anklicken. Steht in der Antwortleiste und ist Standardknopf
+ * (Enter). */
 @object GenTriggerClass RAboutOK = {
     GI_visMoniker = @VMO_CANCEL, "OK";
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
