@@ -322,7 +322,10 @@ typedef struct {
  * frei veraenderbar und maximierbar (Vollbild). Hilfe-Kontext
  * TOC ist die Uebersicht der Hilfedatei.
  */
+/* GA_KBD_SEARCH_PATH: GEOS sucht Tastenkuerzel (GI_kbdAccelerator) nur in
+ * Zweigen, die so gekennzeichnet sind - vom Fenster bis zum Menuepunkt. */
 @object GenPrimaryClass RPrimary = {
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GI_comp = @RFileMenu, @REditMenu, @RViewMenu, @RView, @RAboutDialog;
     HINT_SIZE_WINDOW_AS_DESIRED;
     HINT_CENTER_WINDOW;
@@ -335,6 +338,7 @@ typedef struct {
  * der Menuekuerzel-Buchstabe (unterstrichen angezeigt).
  */
 @object GenInteractionClass REditMenu = {
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GI_visMoniker = 'B', "Bearbeiten";
     GI_comp = @RCopyTrigger, @RClearTrigger;
     GII_visibility = GIV_POPUP;
@@ -347,6 +351,7 @@ typedef struct {
 @object GenTriggerClass RCopyTrigger = {
     GI_visMoniker = 'K', "Kopieren";
     GI_kbdAccelerator = control 'c';
+    GI_attrs = @default | GA_KBD_SEARCH_PATH;
     GTI_destination = @RCalc;
     GTI_actionMsg = MSG_RCALC_COPY;
 }
