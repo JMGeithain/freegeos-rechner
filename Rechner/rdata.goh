@@ -23,14 +23,14 @@
 #define C_SQRT3    20
 #define C_PI6      21
 #define C_PIO2     22
-#define NUM_CONSTS 23
+#define CONSTANT_COUNT 23
 /* pi/2 = PIO2HI_M / 2^31 + C_PIO2LO */
 #define PIO2HI_M 0xC90FDAA2UL
 /* ln 2 = LN2HI_W / 2^40 + C_LN2LO (LN2HI_W: 3 Woerter, niedrigstes zuerst) */
 #define LN2HI_W0 0xF7D1
 #define LN2HI_W1 0x7217
 #define LN2HI_W2 0x00B1
-static const char * const constText[NUM_CONSTS] = {
+static const char * const constantTexts[CONSTANT_COUNT] = {
     "3.141592653589793238463",
     "2.71828182845904523536",
     "6.077100506506192601475e-11",
@@ -56,10 +56,10 @@ static const char * const constText[NUM_CONSTS] = {
     "1.570796326794896619231",
 };
 
-#define NUM_CATS 11
-#define NUM_UNITS 73
+#define CATEGORY_COUNT 11
+#define UNIT_COUNT 73
 /* erste Einheit, Anzahl, Temperatur? */
-static const byte catTable[NUM_CATS][3] = {
+static const byte categoryTable[CATEGORY_COUNT][3] = {
     { 0, 9, 0 },   /* len */
     { 9, 8, 0 },   /* area */
     { 17, 9, 0 },   /* vol */
@@ -73,7 +73,7 @@ static const byte catTable[NUM_CATS][3] = {
     { 70, 3, 0 },   /* angle */
 };
 /* Faktor zur Basiseinheit: Wert * Faktor = Basis */
-static const char * const unitFactor[NUM_UNITS] = {
+static const char * const unitFactors[UNIT_COUNT] = {
     "0.001",   /* len mm */
     "0.01",   /* len cm */
     "1.0",   /* len m */
@@ -149,8 +149,8 @@ static const char * const unitFactor[NUM_UNITS] = {
     "0.01570796326794896619231",   /* angle gon */
 };
 
-#define LAYSTD_COUNT 19
-static const KeyDef layStd[19] = {
+#define LAYOUTSTANDARD_COUNT 19
+static const KeyDefinition layoutStandard[19] = {
     { 232, 58, 38, 38, 16, 1 },
     { 278, 58, 38, 38, 17, 1 },
     { 324, 58, 38, 38, 18, 1 },
@@ -171,8 +171,8 @@ static const KeyDef layStd[19] = {
     { 324, 234, 38, 38, 10, 0 },
     { 370, 234, 38, 38, 15, 2 },
 };
-#define LAYSCI_COUNT 49
-static const KeyDef laySci[49] = {
+#define LAYOUTSCIENTIFIC_COUNT 49
+static const KeyDefinition layoutScientific[49] = {
     { 12, 106, 36, 30, 19, 3 },
     { 52, 106, 36, 30, 20, 3 },
     { 92, 106, 36, 30, 21, 3 },
@@ -223,8 +223,8 @@ static const KeyDef laySci[49] = {
     { 332, 242, 36, 30, 10, 0 },
     { 372, 242, 36, 30, 15, 2 },
 };
-#define LAYCONV_COUNT 26
-static const KeyDef layConv[26] = {
+#define LAYOUTCONVERSION_COUNT 26
+static const KeyDefinition layoutConversion[26] = {
     { 232, 58, 38, 38, 16, 1 },
     { 278, 58, 38, 38, 17, 1 },
     { 324, 58, 38, 38, 18, 1 },

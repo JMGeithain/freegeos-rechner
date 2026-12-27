@@ -1,4 +1,4 @@
-# Rechner für FreeGEOS – Version 1.2
+# Rechner für FreeGEOS – Version 1.2.3
 
 Taschenrechner für FreeGEOS (PC/GEOS 2.x und neuer) nach dem Vorbild des
 iPhone-Rechners: runde Tasten, große Anzeige, orange Rechenzeichen – mit den
@@ -6,6 +6,33 @@ Ansichten **Standard**, **Wissenschaftlich** und **Umrechnen**.
 
 Es ist die FreeGEOS-Ausgabe des [Rechner für GeoWorks 1.2](https://github.com/JMGeithain/geoworks-1-rechner)
 (RECHNER.GEO), geschrieben in GOC/C für das FreeGEOS-SDK.
+
+## Neu in 1.2.3
+
+- **Beschriftungen und Anzeige wachsen jetzt wirklich mit:**
+  Berkeley liegt nur als Bitmap-Schrift bis 18 Punkt vor, darum
+  standen die Beschriftungen in 1.2.2 maximiert klein oben in
+  den großen Tasten und die Anzeige blieb winzig. Jetzt gilt:
+  Berkeley als Systemschrift, solange die wirksame Größe
+  höchstens 18 Punkt ist, darüber die skalierbare
+  Umriss-Schrift URW Sans wie im ursprünglichen Entwurf.
+  Tastenbeschriftungen sitzen mittig, die Anzeige groß und
+  rechtsbündig, auch Umrechnen skaliert – klein wie maximiert.
+
+## Neu in 1.2.2
+
+- **Vergrößern wirkt jetzt wirklich:** Die Nachrichten-Parameter
+  `viewWidth/viewHeight` verdeckten die gleichnamigen globalen
+  Variablen, die Zuweisung war wirkungslos und das Feld blieb bei
+  der Startskalierung 1,2. Globale heißen jetzt
+  `currentViewWidth/currentViewHeight`, Größe wird auch beim
+  Öffnen übernommen.
+
+## Neu in 1.2.1
+
+- **Sprechende Namen:** kryptische Variablen-, Typ- und
+  Funktionsnamen verständlich umbenannt (Muster wie Ti84
+  1.9.3, Glossar in `ARCHITEKTUR.md`), Verhalten unverändert.
 
 ## Neu in 1.2
 
@@ -68,8 +95,8 @@ Ansicht, **Strg+C** Kopieren.
   würden dort nur gerastert.
 - „Info über Rechner“ steht im Menü Datei, aufgebaut wie bei GeoMoorhuhn
   lite (mit Möllerjaner-Logo). Die Hilfe ist eine eigene FreeGEOS-Hilfe
-  „Rechner Hilfe“ („?“ in der Titelleiste, F1 je Ansicht), Vorschlag in
-  `hilfe/HILFE-VORSCHLAG.TXT`.
+  „Rechner Hilfe“ („?“ in der Titelleiste, F1 je Ansicht), fertig als `fertig/RECHNH.000` (nach `USERDATA\HELP` kopieren),
+  Vorschlag in `hilfe/HILFE-VORSCHLAG.TXT`.
 - Neues Programmsymbol nach dem iPhone-Rechner: schwarzer
   Rechner auf durchsichtigem Grund, 3 x 3 Tasten mit hellroter rechter Spalte (16 Farben haben kein
   Orange). Gezeichnet von `tools/make_icon.py`, das große Symbol liegt als
@@ -186,7 +213,7 @@ pmake rechner.geo    (normale Version; Zielschreibweise ggf. plattformspezifisch
 | Ordner | Inhalt |
 |---|---|
 | `Rechner/` | Quelltext und Projekt für das SDK (rechner.goc, rechner.gp, erzeugte .goh) |
-| `fertig/` | fertige rechner.geo und rechnerec.geo |
+| `fertig/` | fertige rechner.geo, rechnerec.geo und RECHNH.000 (Hilfe, nach `USERDATA\HELP`) |
 | `hilfe/` | Vorschlag für die Hilfedatei „Rechner Hilfe“ |
 | `icon/` | rechner-64x40.pcx (neues Symbol), vorschau.png, rechner.pcx (Symbol der GeoWorks-1-Ausgabe) |
 | `tools/` | gen_data.py, units.py, make_icon.py |

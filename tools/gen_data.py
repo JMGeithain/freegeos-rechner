@@ -53,14 +53,14 @@ C = [
 ]
 for i, (n, v) in enumerate(C):
     L.append('#define %-10s %d' % (n, i))
-L.append('#define NUM_CONSTS %d' % len(C))
+L.append('#define CONSTANT_COUNT %d' % len(C))
 L.append('/* pi/2 = PIO2HI_M / 2^31 + C_PIO2LO */')
 L.append('#define PIO2HI_M 0x%08lXUL' % M)
 L.append('/* ln 2 = LN2HI_W / 2^40 + C_LN2LO (LN2HI_W: 3 Woerter, niedrigstes zuerst) */')
 L.append('#define LN2HI_W0 0x%04X' % (LN2M & 0xffff))
 L.append('#define LN2HI_W1 0x%04X' % ((LN2M >> 16) & 0xffff))
 L.append('#define LN2HI_W2 0x%04X' % (LN2M >> 32))
-L.append('static const char * const constText[NUM_CONSTS] = {')
+L.append('static const char * const constantTexts[CONSTANT_COUNT] = {')
 for n, v in C:
     L.append('    "%s",' % dec(v))
 L.append('};')
@@ -68,17 +68,17 @@ L.append('')
 
 # ---------------------------------------------------------------- Einheiten
 units = [u for c in CATEGORIES for u in c['units']]
-L.append('#define NUM_CATS %d' % len(CATEGORIES))
-L.append('#define NUM_UNITS %d' % len(units))
+L.append('#define CATEGORY_COUNT %d' % len(CATEGORIES))
+L.append('#define UNIT_COUNT %d' % len(units))
 L.append('/* erste Einheit, Anzahl, Temperatur? */')
-L.append('static const byte catTable[NUM_CATS][3] = {')
+L.append('static const byte categoryTable[CATEGORY_COUNT][3] = {')
 gi = 0
 for c in CATEGORIES:
     L.append('    { %d, %d, %d },   /* %s */' % (gi, len(c['units']), 1 if c['id'] == 'temp' else 0, c['id']))
     gi += len(c['units'])
 L.append('};')
 L.append('/* Faktor zur Basiseinheit: Wert * Faktor = Basis */')
-L.append('static const char * const unitFactor[NUM_UNITS] = {')
+L.append('static const char * const unitFactors[UNIT_COUNT] = {')
 for c in CATEGORIES:
     for u in c['units']:
         L.append('    "%s",   /* %s %s */' % (dec(mpf(u['f'])), c['id'], u['id']))
@@ -93,14 +93,14 @@ K.update({',': 10, '+': 11, '-': 12, '*': 13, '/': 14, '=': 15, 'AC': 16, 'NEG':
           'log': 36, 'fact': 37, 'sin': 38, 'cos': 39, 'tan': 40, 'e': 41, 'EE': 42, 'rad': 43,
           'sinh': 44, 'cosh': 45, 'tanh': 46, 'pi': 47, 'rand': 48, 'bs': 49,
           'catp': 50, 'catn': 51, 'fromp': 52, 'fromn': 53, 'top': 54, 'ton': 55, 'swap': 56})
-ST_NUM, ST_FN, ST_OP, ST_SCI, ST_SMALL = 0, 1, 2, 3, 4
+KEY_STYLE_NUMBER, KEY_STYLE_FUNCTION, KEY_STYLE_OPERATOR, KEY_STYLE_SCIENTIFIC, KEY_STYLE_SMALL = 0, 1, 2, 3, 4
 
 
 def style(k):
-    if k in ('AC', 'NEG', '%'): return ST_FN
-    if k in ('/', '*', '-', '+', '='): return ST_OP
-    if k in K and K[k] <= 10: return ST_NUM
-    return ST_SCI
+    if k in ('AC', 'NEG', '%'): return KEY_STYLE_FUNCTION
+    if k in ('/', '*', '-', '+', '='): return KEY_STYLE_OPERATOR
+    if k in K and K[k] <= 10: return KEY_STYLE_NUMBER
+    return KEY_STYLE_SCIENTIFIC
 
 
 std_rows = [['AC', 'NEG', '%', '/'], ['7', '8', '9', '*'], ['4', '5', '6', '-'],
@@ -123,23 +123,23 @@ for ri, row in enumerate(sci_rows):
         x, y = 12 + 40 * ci, 106 + 34 * ri
         sci.append((x, y, 76 if k == '0' else 36, 30, k, style(k)))
 conv = list(std) + [
-    (8, 74, 24, 24, 'catp', ST_SMALL), (194, 74, 24, 24, 'catn', ST_SMALL),
-    (8, 120, 24, 24, 'fromp', ST_SMALL), (194, 120, 24, 24, 'fromn', ST_SMALL),
-    (8, 188, 24, 24, 'top', ST_SMALL), (194, 188, 24, 24, 'ton', ST_SMALL),
-    (63, 250, 100, 24, 'swap', ST_FN)]
+    (8, 74, 24, 24, 'catp', KEY_STYLE_SMALL), (194, 74, 24, 24, 'catn', KEY_STYLE_SMALL),
+    (8, 120, 24, 24, 'fromp', KEY_STYLE_SMALL), (194, 120, 24, 24, 'fromn', KEY_STYLE_SMALL),
+    (8, 188, 24, 24, 'top', KEY_STYLE_SMALL), (194, 188, 24, 24, 'ton', KEY_STYLE_SMALL),
+    (63, 250, 100, 24, 'swap', KEY_STYLE_FUNCTION)]
 
 
 def emit(name, entries):
     L.append('#define %s_COUNT %d' % (name.upper(), len(entries)))
-    L.append('static const KeyDef %s[%d] = {' % (name, len(entries)))
+    L.append('static const KeyDefinition %s[%d] = {' % (name, len(entries)))
     for x, y, w, h, k, st in entries:
         L.append('    { %d, %d, %d, %d, %d, %d },' % (x, y, w, h, K[k], st))
     L.append('};')
 
 
-emit('layStd', std)
-emit('laySci', sci)
-emit('layConv', conv)
+emit('layoutStandard', std)
+emit('layoutScientific', sci)
+emit('layoutConversion', conv)
 open(os.path.join(out_dir, 'rdata.goh'), 'w', encoding='ascii').write('\n'.join(L) + '\n')
 
 # ---------------------------------------------------------------- Namen
@@ -152,7 +152,7 @@ for c in CATEGORIES:
 open(os.path.join(out_dir, 'rstrings.goh'), 'w', encoding='ascii').write('\n'.join(S) + '\n')
 L2 = ['/* Erzeugt von tools/gen_data.py */', 'static void', 'InitCatChunks(void)', '{']
 for i, c in enumerate(CATEGORIES):
-    L2.append('    catChunk[%d] = @StrCat_%s;' % (i, c['id']))
+    L2.append('    categoryTextChunks[%d] = @StrCat_%s;' % (i, c['id']))
 L2.append('}')
 open(os.path.join(out_dir, 'rcats.goh'), 'w', encoding='ascii').write('\n'.join(L2) + '\n')
 print('rdata.goh: %d Konstanten, %d Kategorien, %d Einheiten, Tasten %d/%d/%d'

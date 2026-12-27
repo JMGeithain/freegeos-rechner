@@ -7,7 +7,7 @@ static const char *names[] = {"0","1","2","3","4","5","6","7","8","9",",","+","-
  "ton","swap",0};
 static int lookup(const char *t) { int i; for (i = 0; names[i]; i++) if (!strcmp(names[i], t)) return i; return -1; }
 static void reset(void) {
-    ClearAll(); sHn = 0; s2nd = 0; sDeg = 1; FZero(&MEM); sCat = 0; sUf = 2; sUt = 5; }
+    ClearAll(); historyCount = 0; secondFunctionActive = 0; degreesActive = 1; FloatNumberSetZero(&memoryValue); currentCategory = 0; fromUnitIndex = 2; toUnitIndex = 5; }
 int main(void) {
     char line[512];
     InitCalc();
@@ -17,30 +17,30 @@ int main(void) {
         if (line[0] == 'F') {
             /* F|fn|x|y: Funktion direkt, 16 Stellen */
             char *fn = strtok(p + 1, "|"), *xs = strtok(0, "|"), *ys = strtok(0, "|\n");
-            FN x, y, r; char b[64];
-            calcErr = FALSE; sDeg = 0;
-            FParse(&x, xs, strlen(xs)); if (ys) FParse(&y, ys, strlen(ys)); else FZero(&y);
-            if (!strcmp(fn, "add")) FAdd(&r, &x, &y); else if (!strcmp(fn, "sub")) FSub(&r, &x, &y);
-            else if (!strcmp(fn, "mul")) FMul(&r, &x, &y); else if (!strcmp(fn, "div")) FDiv(&r, &x, &y);
-            else if (!strcmp(fn, "pow")) FPow(&r, &x, &y); else if (!strcmp(fn, "root")) FRoot(&r, &x, &y);
-            else if (!strcmp(fn, "sind")) { sDeg = 1; FSin(&r, &x); }
-            else { int u = atoi(fn); UnApply((byte) u, &r, &x); }
-            if (calcErr) printf("ERR\n");
-            else if (FIsZero(&r)) printf("0\n");
-            else { FN t; FAbs(&t, &r); Digits(&t, 18); printf("%s0.%se%d\n", FIsNeg(&r) ? "-" : "", dg, fE + 1); }
+            FloatNumber x, y, r; char b[64];
+            calculationError = FALSE; degreesActive = 0;
+            FloatNumberParseText(&x, xs, strlen(xs)); if (ys) FloatNumberParseText(&y, ys, strlen(ys)); else FloatNumberSetZero(&y);
+            if (!strcmp(fn, "add")) FloatNumberAdd(&r, &x, &y); else if (!strcmp(fn, "sub")) FloatNumberSubtract(&r, &x, &y);
+            else if (!strcmp(fn, "mul")) FloatNumberMultiply(&r, &x, &y); else if (!strcmp(fn, "div")) FloatNumberDivide(&r, &x, &y);
+            else if (!strcmp(fn, "pow")) FloatNumberPower(&r, &x, &y); else if (!strcmp(fn, "root")) FloatNumberRoot(&r, &x, &y);
+            else if (!strcmp(fn, "sind")) { degreesActive = 1; FloatNumberSin(&r, &x); }
+            else { int u = atoi(fn); ApplyUnaryFunction((byte) u, &r, &x); }
+            if (calculationError) printf("ERR\n");
+            else if (FloatNumberIsZero(&r)) printf("0\n");
+            else { FloatNumber t; FloatNumberAbsolute(&t, &r); Digits(&t, 18); printf("%s0.%se%d\n", FloatNumberIsNegative(&r) ? "-" : "", digitText, decimalExponent + 1); }
             continue;
         }
         line[strcspn(line, "\n")] = 0;
-        mode = atoi(line); reset(); sMode = (byte) mode;
+        mode = atoi(line); reset(); currentMode = (byte) mode;
         for (t = strtok(p + 1, " "); t; t = strtok(0, " ")) {
             int k = lookup(t);
             if (k >= 0) DoKey((byte) k);
             else { char *c; for (c = t; *c; c++) { char b[2] = {*c, 0}; DoKey((byte) lookup(b)); } }
         }
         MakeDisplay();
-        if (fsp) printf("STACK %d\n", fsp);
-        if (sMode == MODE_CONV) { char b[64]; ConvCalc(); FToText(&CONVR, 10, b); printf("%s|%s\n", dstr, b); }
-        else printf("%s\n", dstr);
+        if (floatStackCount) printf("STACK %d\n", floatStackCount);
+        if (currentMode == MODE_CONVERSION) { char b[64]; CalculateConversion(); FloatNumberToText(&conversionResult, 10, b); printf("%s|%s\n", displayText, b); }
+        else printf("%s\n", displayText);
     }
     return 0;
 }

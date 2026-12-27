@@ -2,15 +2,15 @@
 static void
 InitCatChunks(void)
 {
-    catChunk[0] = @StrCat_len;
-    catChunk[1] = @StrCat_area;
-    catChunk[2] = @StrCat_vol;
-    catChunk[3] = @StrCat_mass;
-    catChunk[4] = @StrCat_temp;
-    catChunk[5] = @StrCat_speed;
-    catChunk[6] = @StrCat_time;
-    catChunk[7] = @StrCat_data;
-    catChunk[8] = @StrCat_energy;
-    catChunk[9] = @StrCat_press;
-    catChunk[10] = @StrCat_angle;
+    categoryTextChunks[0] = @StrCat_len;
+    categoryTextChunks[1] = @StrCat_area;
+    categoryTextChunks[2] = @StrCat_vol;
+    categoryTextChunks[3] = @StrCat_mass;
+    categoryTextChunks[4] = @StrCat_temp;
+    categoryTextChunks[5] = @StrCat_speed;
+    categoryTextChunks[6] = @StrCat_time;
+    categoryTextChunks[7] = @StrCat_data;
+    categoryTextChunks[8] = @StrCat_energy;
+    categoryTextChunks[9] = @StrCat_press;
+    categoryTextChunks[10] = @StrCat_angle;
 }
