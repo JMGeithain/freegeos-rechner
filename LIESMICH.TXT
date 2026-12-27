@@ -1,9 +1,19 @@
-RECHNER 1.2 FöR FREEGEOS
+RECHNER 1.2.3 FöR FREEGEOS
 ========================
 
 Taschenrechner nach dem Vorbild des iPhone-Rechners mit den Ansichten
 Standard, Wissenschaftlich und Umrechnen. FreeGEOS-Ausgabe des Rechners
 fÅr GeoWorks 1.2 (RECHNER.GEO).
+
+NEU IN 1.2.3
+  Beschriftungen und Anzeige wachsen jetzt wirklich mit:
+  Berkeley gibt es nur bis 18 Punkt, darÅber skaliert die
+  Umriss-Schrift URW Sans. Beschriftungen mittig, Anzeige
+  gro· und rechtsbÅndig, klein wie maximiert.
+
+NEU IN 1.2.2
+  Vergrî·ern wirkt jetzt wirklich: Tasten, Anzeige und
+  Umrechnen wachsen bis Vollbild mit.
 
 NEU IN 1.2
   Das Fenster lÑsst sich frei vergrî·ern und maximieren (Vollbild);
@@ -34,8 +44,9 @@ TASTATUR
   Strg+C                    Anzeige in die Zwischenablage
 
 HILFE
-  Die Hilfedatei hei·t "Rechner Hilfe" (USERDATA\HELP), Kontexte TOC,
-  Standard, Wissenschaftlich, Umrechnen. Vorschlag: HILFE\HILFE-VORSCHLAG.TXT
+  RECHNH.000 nach USERDATA\HELP kopieren. Die Hilfedatei hei·t
+  "Rechner Hilfe", Kontexte TOC, Standard, Wissenschaftlich, Umrechnen.
+  Vorschlag: HILFE\HILFE-VORSCHLAG.TXT
 
 KENNUNG
   Token RECH, Hersteller-ID 16506
