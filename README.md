@@ -1,5 +1,7 @@
 # Rechner für FreeGEOS – Version 1.2.3
 
+> **Version 1.2.4** (28. Dezember 2026): Info-Fenster um die Zeile „Programmiert mit Hilfe von KI (Muse, ChatGPT und Claude)“ ergänzt; sonst unverändert.
+
 Taschenrechner für FreeGEOS (PC/GEOS 2.x und neuer) nach dem Vorbild des
 iPhone-Rechners: runde Tasten, große Anzeige, orange Rechenzeichen – mit den
 Ansichten **Standard**, **Wissenschaftlich** und **Umrechnen**.

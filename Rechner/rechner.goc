@@ -1,6 +1,6 @@
 /***********************************************************************
  *
- *  PROJEKT:   Rechner 1.2.3 fuer FreeGEOS
+ *  PROJEKT:   Rechner 1.2.4 fuer FreeGEOS
  *             FreeGEOS-Ausgabe des "Rechner" fuer GeoWorks 1.2
  *             (JMGeithain/geoworks-1-rechner)
  *  DATEI:     rechner.goc
@@ -457,7 +457,7 @@ typedef struct {
 @object GenInteractionClass RAboutDialog = {
     GI_visMoniker = "Info \237ber Rechner";
     GI_comp = @RAboutLine1, @RAboutLine2, @RAboutLogoGlyph,
-              @RAboutLine4, @RAboutLine5, @RAboutOK;
+              @RAboutLine4, @RAboutLine5, @RAboutLine6, @RAboutOK;
     GII_visibility = GIV_DIALOG;
     GII_attrs = @default | GIA_MODAL | GIA_NOT_USER_INITIATABLE;
     HINT_CENTER_CHILDREN_HORIZONTALLY;
@@ -466,7 +466,7 @@ typedef struct {
  * rlogo.goh), Copyright, Autor. \xa9 = (c), \x9a = o-Umlaut im
  * GEOS-Zeichensatz. */
 @object GenGlyphClass RAboutLine1 = { GI_visMoniker = "Rechner"; }
-@object GenGlyphClass RAboutLine2 = { GI_visMoniker = "Version 1.2.3"; }
+@object GenGlyphClass RAboutLine2 = { GI_visMoniker = "Version 1.2.4"; }
 @object GenGlyphClass RAboutLogoGlyph = { GI_visMoniker = list { @RAboutLogo }; }
 @object GenGlyphClass RAboutLine4 = { GI_visMoniker = "2026 \xa9 by M\x9allerjaner"; }
 @object GenGlyphClass RAboutLine5 = { GI_visMoniker = "Johannes M\x9aller, Syhra"; }
@@ -474,6 +474,10 @@ typedef struct {
  * auch Esc den Dialog; GA_SIGNAL_INTERACTION_COMPLETE schliesst ihn
  * beim Anklicken. Steht in der Antwortleiste und ist Standardknopf
  * (Enter). */
+/* KI-Hinweis (Johannes, 28.12.2026): Diese Zeile steht in
+ * allen seinen Info-Fenstern, damit sichtbar ist, dass das
+ * Programm mit Hilfe von KI erstellt wurde. */
+@object GenGlyphClass RAboutLine6 = { GI_visMoniker = "Programmiert mit Hilfe von KI (Muse, ChatGPT und Claude)"; }
 @object GenTriggerClass RAboutOK = {
     GI_visMoniker = @VMO_CANCEL, "OK";
     GI_attrs = @default | GA_SIGNAL_INTERACTION_COMPLETE;
