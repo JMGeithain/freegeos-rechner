@@ -1,0 +1,68 @@
+# TOC | Rechner – Hilfe
+Der Rechner sieht aus und rechnet wie der Rechner des iPhone. Im Menü **Ansicht** gibt es drei Ansichten: Standard, Wissenschaftlich und Umrechnen. F1 zeigt die Hilfe zur gewählten Ansicht.
+> Rechnen -> Standard
+> Wissenschaftlich rechnen -> Wissenschaftlich
+> Einheiten umrechnen -> Umrechnen
+> Tasten -> Tastatur
+> Kopieren und Farben -> Bearbeiten
+> Genauigkeit -> Genauigkeit
+
+# Standard | Rechnen
+* Gib Zahlen mit den Zifferntasten ein, das Komma mit der Kommataste.
+* Punktrechnung geht vor Strichrechnung: 2 + 3 x 4 = 14.
+* Drückst du nach einem Rechenzeichen gleich ein anderes, ersetzt es das vorige. Das wartende Rechenzeichen ist weiß hinterlegt.
+* Noch einmal **=** wiederholt die letzte Rechnung: 2 + 3 = = ergibt 8.
+* **%** teilt durch 100. Nach + oder - rechnet es vom ersten Wert: 200 + 10 % ergibt 220.
+* **AC** löscht alles. Während der Eingabe heißt die Taste **C** und löscht nur die laufende Zahl.
+* **Verlauf:** Links stehen die letzten Ergebnisse. Ein Klick holt eines in die Anzeige zurück.
+* **Fehler** erscheint, wenn eine Rechnung nicht geht, zum Beispiel beim Teilen durch 0. AC oder eine Ziffer beginnt neu.
+Weiter: [Wissenschaftlich rechnen](Wissenschaftlich)
+
+# Wissenschaftlich | Wissenschaftlich rechnen
+* **( )** setzt Klammern.
+* **mc, m+, m-, mr:** Speicher löschen, dazuzählen, abziehen und abrufen. Ein M in der Anzeige heißt, dass der Speicher belegt ist.
+* **2nd** schaltet auf die zweite Belegung um: y hoch x, 2 hoch x, log y, log 2 und die Umkehrfunktionen von sin, cos, tan, sinh, cosh und tanh.
+* **x hoch y** ist die Potenz: 2, x hoch y, 10 ergibt 1024.
+* **y-te Wurzel:** 27, y-te Wurzel, 3 ergibt 3.
+* **log y** ist der Logarithmus zur Basis y: 8, log y, 2 ergibt 3.
+* **x!** ist die Fakultät. Für Zahlen mit Komma gilt die Gammafunktion.
+* **EE** gibt einen Zehnerexponenten ein: 6,02 EE 23.
+* **Rad** und **Grad** schalten das Winkelmaß um. Steht Rad in der Anzeige, rechnet der Rechner im Bogenmaß.
+* **Rand** liefert eine Zufallszahl.
+Siehe auch: [Tasten](Tastatur)
+
+# Umrechnen | Einheiten umrechnen
+1. Wähle mit den Pfeilen < und > oben die Kategorie, zum Beispiel Länge.
+2. Wähle darunter die Ausgangseinheit und die Zieleinheit.
+3. Gib die Zahl ein. Das Ergebnis steht in Orange darunter.
+**Tauschen** vertauscht die beiden Einheiten und übernimmt das Ergebnis.
+Es gibt 73 Einheiten in elf Kategorien: Länge, Fläche, Volumen, Gewicht, Temperatur, Tempo, Zeit, Daten, Energie, Druck und Winkel.
+
+# Tastatur | Tasten
+Die Ziffern, das Komma und die Rechenzeichen gehen auch über den Ziffernblock.
+* **0 bis 9, Komma, Punkt:** Zahl eingeben
+* **+ - * /** rechnen (auch x und :)
+* **Enter** oder **=** Ergebnis
+* **Esc** oder **Entf:** AC
+* **Rücktaste:** letzte Ziffer löschen
+* **%** Prozent, **n** Vorzeichen
+* **Strg+C:** Anzeige kopieren
+* **F1:** Hilfe zur Ansicht
+Diese Tasten rufen Funktionen direkt auf, in jeder Ansicht:
+* **( )** Klammern
+* **^** Potenz, **!** Fakultät, **e** EE
+* **s** sin, **c** cos, **t** tan
+* **l** ln, **g** log
+* **w** Wurzel, **q** x hoch 2, **r** 1/x
+* **p** Pi, **z** Zufallszahl
+
+# Bearbeiten | Kopieren und Farben
+* **Bearbeiten, Kopieren** legt die Anzeige in die Zwischenablage.
+* **Bearbeiten, Alles löschen** wirkt wie AC.
+* **Ansicht, Echtfarben** zeichnet mit den Farben des iPhone-Rechners.
+* **Ansicht, 16 Farben** nimmt die Grundfarben von GEOS. Orange wird dabei braun.
+
+# Genauigkeit | Genauigkeit
+* Die Ansicht Standard zeigt bis zu 9 Stellen, Wissenschaftlich bis zu 14. Sehr große und sehr kleine Zahlen erscheinen wie 1,5e20.
+* Innen rechnet der Rechner auf etwa 18 Stellen genau. Die Zahlen reichen bis etwa 10 hoch 4800.
+* Ein Rechen-Koprozessor ist nicht nötig.

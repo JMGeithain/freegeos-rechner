@@ -9,6 +9,8 @@ fÅr GeoWorks 1.2 (RECHNER.GEO).
 NEU IN 1.2.5
   F1 îffnet die Hilfeseite zur sichtbaren Ansicht
   (Standard, Wissenschaftlich oder Umrechnen).
+  Hilfe neu gesetzt: sieben Themen, blaue Pfeile im
+  Inhaltsverzeichnis, keine falschen Fragezeichen mehr.
 
 NEU IN 1.2.3
   Beschriftungen und Anzeige wachsen jetzt wirklich mit:
@@ -50,8 +52,9 @@ TASTATUR
 
 HILFE
   RECHNH.000 nach USERDATA\HELP kopieren. Die Hilfedatei hei·t
-  "Rechner Hilfe", Kontexte TOC, Standard, Wissenschaftlich, Umrechnen.
-  Vorschlag: HILFE\HILFE-VORSCHLAG.TXT
+  "Rechner Hilfe", Kontexte TOC, Standard, Wissenschaftlich, Umrechnen,
+  Tastatur, Bearbeiten, Genauigkeit.
+  Quelle: HILFE\RECHNER.TXT
 
 KENNUNG
   Token RECH, Hersteller-ID 16506

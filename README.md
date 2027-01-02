@@ -1,5 +1,7 @@
 # Rechner für FreeGEOS – Version 1.2.5
 
+**Hilfe neu gesetzt (2. Januar 2027):** Die Hilfe ist jetzt in sieben Themen gegliedert, mit blauen Pfeilen im Inhaltsverzeichnis und einem Absatz je Punkt. Zeichen, die es in GEOS nicht gibt, standen vorher als Fragezeichen da und sind ersetzt. Am Programm ändert sich nichts, es genügt, `fertig/RECHNH.000` auszutauschen.
+
 **Version 1.2.5 (2. Januar 2027):** F1 öffnet die Hilfeseite zur sichtbaren Ansicht (Standard, Wissenschaftlich oder Umrechnen). Dafür trägt das Programm das Thema kurz vorher an der Ansicht ein (`ATTR_GEN_HELP_CONTEXT`) und benutzt denselben Weg wie das Fragezeichen, statt `HelpSendHelpNotification()` zu rufen.
 
 > **Version 1.2.4** (28. Dezember 2026): Info-Fenster um die Zeile „Programmiert mit Hilfe von KI (Muse, ChatGPT und Claude)“ ergänzt; sonst unverändert.
@@ -100,7 +102,8 @@ Ansicht, **Strg+C** Kopieren.
 - „Info über Rechner“ steht im Menü Datei, aufgebaut wie bei GeoMoorhuhn
   lite (mit Möllerjaner-Logo). Die Hilfe ist eine eigene FreeGEOS-Hilfe
   „Rechner Hilfe“ („?“ in der Titelleiste, F1 je Ansicht), fertig als `fertig/RECHNH.000` (nach `USERDATA\HELP` kopieren),
-  Vorschlag in `hilfe/HILFE-VORSCHLAG.TXT`.
+  Quelle `hilfe/rechner.txt`, gebaut mit
+  `python3 tools/hilfe.py hilfe/rechner.txt "Rechner Hilfe" fertig/RECHNH.000`.
 - Neues Programmsymbol nach dem iPhone-Rechner: schwarzer
   Rechner auf durchsichtigem Grund, 3 x 3 Tasten mit hellroter rechter Spalte (16 Farben haben kein
   Orange). Gezeichnet von `tools/make_icon.py`, das große Symbol liegt als
@@ -218,7 +221,7 @@ pmake rechner.geo    (normale Version; Zielschreibweise ggf. plattformspezifisch
 |---|---|
 | `Rechner/` | Quelltext und Projekt für das SDK (rechner.goc, rechner.gp, erzeugte .goh) |
 | `fertig/` | fertige rechner.geo, rechnerec.geo und RECHNH.000 (Hilfe, nach `USERDATA\HELP`) |
-| `hilfe/` | Vorschlag für die Hilfedatei „Rechner Hilfe“ |
+| `hilfe/` | Quelltext der Hilfedatei „Rechner Hilfe“ |
 | `icon/` | rechner-64x40.pcx (neues Symbol), vorschau.png, rechner.pcx (Symbol der GeoWorks-1-Ausgabe) |
 | `tools/` | gen_data.py, units.py, make_icon.py |
 | `test/` | Prüfung von Rechenwerk und Rechenlogik unter Linux |
