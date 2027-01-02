@@ -1,10 +1,14 @@
-RECHNER 1.2.4 FöR FREEGEOS
-========================
+RECHNER 1.2.5 FöR FREEGEOS
+==========================
 Programmiert mit Hilfe von KI (Muse, ChatGPT und Claude)
 
 Taschenrechner nach dem Vorbild des iPhone-Rechners mit den Ansichten
 Standard, Wissenschaftlich und Umrechnen. FreeGEOS-Ausgabe des Rechners
 fÅr GeoWorks 1.2 (RECHNER.GEO).
+
+NEU IN 1.2.5
+  F1 îffnet die Hilfeseite zur sichtbaren Ansicht
+  (Standard, Wissenschaftlich oder Umrechnen).
 
 NEU IN 1.2.3
   Beschriftungen und Anzeige wachsen jetzt wirklich mit:
@@ -52,4 +56,4 @@ HILFE
 KENNUNG
   Token RECH, Hersteller-ID 16506
 
-2026 (c) Johannes Mîller, Syhra - Apache-Lizenz 2.0
+2026-27 (c) Johannes Mîller, Syhra - Apache-Lizenz 2.0

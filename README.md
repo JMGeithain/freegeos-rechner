@@ -1,4 +1,6 @@
-# Rechner für FreeGEOS – Version 1.2.3
+# Rechner für FreeGEOS – Version 1.2.5
+
+**Version 1.2.5 (2. Januar 2027):** F1 öffnet die Hilfeseite zur sichtbaren Ansicht (Standard, Wissenschaftlich oder Umrechnen). Dafür trägt das Programm das Thema kurz vorher an der Ansicht ein (`ATTR_GEN_HELP_CONTEXT`) und benutzt denselben Weg wie das Fragezeichen, statt `HelpSendHelpNotification()` zu rufen.
 
 > **Version 1.2.4** (28. Dezember 2026): Info-Fenster um die Zeile „Programmiert mit Hilfe von KI (Muse, ChatGPT und Claude)“ ergänzt; sonst unverändert.
 
